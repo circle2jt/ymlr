@@ -2,7 +2,8 @@ import { callFunctionScript } from 'src/libs/async-function'
 import { inspect } from 'util'
 
 const REGEX_FIRST_ALPHA = /(^_$)|(^[A-Za-z])/
-const PATTERN_JS_CODE_BLOCK = /^[\r\n\s\t]*\$\{(.*?)\}[\r\n\s\t]*$/gs
+const PATTERN_JS_CODE_BLOCK = /^\s*\$\{(.*?)\}\s*$/gs
+// const PATTERN_JS_CODE_BLOCK = /^\s*(?<!\\)\$\{(.*?)\}\s*$/s
 
 export async function setVars(varObj: any, vl: any, ctx: any, others: any) {
   if (!varObj) return
@@ -43,12 +44,8 @@ export async function getVars(exp: any, ctx: any, others: any) {
   if (evalExp === String) {
     let vl = exp
     let numOfEval = 0
+    const maxEvalCount = others.$maxEvalCount
     do {
-      if (++numOfEval === 10) {
-        const err = new Error('variable.getVars() is loop forever ???')
-        err.cause = `exp=${exp}, vl=${vl}`
-        throw err
-      }
       if (PATTERN_JS_CODE_BLOCK.test(vl)) {
         const str = vl.replace(PATTERN_JS_CODE_BLOCK, '$1')
         try {
@@ -60,7 +57,16 @@ export async function getVars(exp: any, ctx: any, others: any) {
         vl = await callFunctionScript('return `' + vl + '`', ctx, others)
       }
       // @TODO: Check it, should not break to eval multiple level in placeholder
-      // break
+      // const tag = others.$tag
+      // if (tag && ['js', 'sh'].includes(tag)) {
+      //   break
+      // }
+      if (!maxEvalCount) break
+      if (++numOfEval >= maxEvalCount) {
+        const err = new Error('variable.getVars() is loop forever ???')
+        err.cause = `exp=${exp}, vl=${vl}`
+        throw err
+      }
     } while (typeof vl === 'string' && vl.includes('${'))
     return vl
   }
