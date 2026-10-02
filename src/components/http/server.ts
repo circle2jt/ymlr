@@ -193,10 +193,18 @@ export class HttpServer implements Element {
       if (body) {
         const requestType = parentState.httpRequest.headers['content-type']
         if (requestType?.includes('/json')) {
-          parentState.httpRequest.body = JSON.parse(body)
+          const bodyStr = body.toString()
+          if (bodyStr) {
+            parentState.httpRequest.body = JSON.parse(bodyStr)
+          }
         } else if (requestType?.includes('/xml')) {
-          const { parseString } = require('xml2js')
-          parentState.httpRequest.body = await promisify(parseString)(body)
+          const bodyStr = body.toString()
+          if (bodyStr) {
+            const { parseString } = require('xml2js')
+            parentState.httpRequest.body = await promisify(parseString)(bodyStr)
+          }
+        } else if (requestType?.includes('text')) {
+          parentState.httpRequest.body = body.toString()
         } else {
           parentState.httpRequest.body = body
         }
@@ -245,12 +253,12 @@ export class HttpServer implements Element {
   }
 
   private async getRequestBody(req: IncomingMessage) {
-    return await new Promise<string>((resolve, reject) => {
+    return await new Promise<Buffer>((resolve, reject) => {
       const chunks = new Array<Uint8Array>()
       req.on('data', (chunk: Uint8Array) => chunks.push(chunk))
       req.on('error', reject)
       req.on('end', () => {
-        resolve(Buffer.concat(chunks).toString())
+        resolve(Buffer.concat(chunks))
       })
     })
   }
