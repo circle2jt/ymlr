@@ -10,20 +10,22 @@ jobs:
     name: Publish to npm registry
     runs-on: ubuntu-latest
     environment: ${{ vars.ENV_STAGE }}
+    permissions:
+      id-token: write
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
           registry-url: ${{ vars.NPM_REGISTRY }}
-          node-version: 26
+          node-version: ${{ vars.NODE_VERSION }}
           cache: yarn
       - run: yarn install --frozen-lockfile --ignore-engines
       - name: Publish with prod config
         run: |
           yarn ci:build
-          cd dist
-          yarn ci:publish
+          npm run ci:publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Create a new release
@@ -42,7 +44,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: current
+          node-version: ${{ vars.NODE_VERSION }}
           cache: yarn
       - run: yarn install --frozen-lockfile
       - name: Trigger to build other projects
@@ -134,7 +136,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           registry-url: ${{ vars.NPM_REGISTRY }}
-          node-version: current
+          node-version: ${{ vars.NODE_VERSION }}
           cache: yarn
       - run: yarn install --frozen-lockfile
       - name: Create a pull request

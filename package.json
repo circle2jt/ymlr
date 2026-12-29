@@ -1,11 +1,11 @@
 {
   "name": "ymlr",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "A platform helps to do everythings base on a yaml script file",
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "bin": {
-    "ymlr": "./bin/cli.js"
+    "ymlr": "bin/cli.js"
   },
   "files": [
     "src",
@@ -62,7 +62,7 @@
     "ci:posttest": "yarn clean",
     "ci:tag": "yarn start ./scripts/create-tag.yaml",
     "ci:lint": "eslint --ext .ts ./src",
-    "ci:publish": "yarn publish --no-git-checks --access <PUBLISH.ACCESS> --tag <PUBLISH.TAG> && cd ../",
+    "ci:publish": "npm publish ./dist",
     "ci:release": "yarn start ./scripts/create-release.yaml",
     "ci:trigger": "yarn start ./scripts/trigger-vscode.yaml"
   },

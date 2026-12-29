@@ -20,7 +20,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 26
+          node-version: ${{ vars.NODE_VERSION }}
           cache: yarn
       - run: yarn install --frozen-lockfile --ignore-engines
       - run: yarn ci:test
