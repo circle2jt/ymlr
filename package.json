@@ -1,11 +1,11 @@
 {
   "name": "ymlr",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "description": "A platform helps to do everythings base on a yaml script file",
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "bin": {
-    "ymlr": "./bin/cli.js"
+    "ymlr": "bin/cli.js"
   },
   "files": [
     "src",
@@ -41,30 +41,30 @@
     "typescript": "^5.2.2"
   },
   "scripts": {
-    "v:next": "yarn ci:test && yarn doc && yarn ci:build && node dist -e preid=alpha -e VERSIONNAME=prerelease -- ./scripts/up-version.yaml",
-    "v:patch": "yarn ci:test && yarn doc && yarn ci:build && node dist -e preid=latest -e VERSIONNAME=patch -- ./scripts/up-version.yaml",
-    "v:minor": "yarn ci:test && yarn doc && yarn ci:build && node dist -e preid=latest -e VERSIONNAME=minor -- ./scripts/up-version.yaml",
-    "v:major": "yarn ci:test && yarn doc && yarn ci:build && node dist -e preid=latest -e VERSIONNAME=major -- ./scripts/up-version.yaml",
+    "v:next": "npm run ci:test && npm run doc && npm run ci:build && node dist -e preid=alpha -e VERSIONNAME=prerelease -- ./scripts/up-version.yaml",
+    "v:patch": "npm run ci:test && npm run doc && npm run ci:build && node dist -e preid=latest -e VERSIONNAME=patch -- ./scripts/up-version.yaml",
+    "v:minor": "npm run ci:test && npm run doc && npm run ci:build && node dist -e preid=latest -e VERSIONNAME=minor -- ./scripts/up-version.yaml",
+    "v:major": "npm run ci:test && npm run doc && npm run ci:build && node dist -e preid=latest -e VERSIONNAME=major -- ./scripts/up-version.yaml",
     "clean": "rm -rf dist",
-    "doc": "yarn start ./scripts/doc.yaml",
+    "doc": "npm run start ./scripts/doc.yaml",
     "start": "node --require ts-node/register src/index.ts",
     "dev": "nodemon --require ts-node/register --inspect-brk --expose-gc src/index.ts --",
     "test": "node --trace-warnings --trace-deprecation --expose-gc node_modules/jest/bin/jest --env=node --config=.jest/dev.config.js --runInBand",
     "lint": "eslint --fix --ext .ts ./src",
     "build": "tsc --project tsconfig.build.json && node bin/tsconfig && chmod +x ./dist/bin/cli.js",
-    "ci:merge": "yarn start ./scripts/merge-code.yaml",
-    "ci:prebuild": "yarn clean",
-    "ci:build": "yarn ci:prebuild && tsc --project tsconfig.build.json && node bin/tsconfig && yarn ci:postbuild",
-    "ci:build:dev": "sudo rm -rf dist && tsc --project tsconfig.build.json && node bin/tsconfig && yarn ci:postbuild",
+    "ci:merge": "npm run start ./scripts/merge-code.yaml",
+    "ci:prebuild": "npm run clean",
+    "ci:build": "npm run ci:prebuild && tsc --project tsconfig.build.json && node bin/tsconfig && npm run ci:postbuild",
+    "ci:build:dev": "sudo rm -rf dist && tsc --project tsconfig.build.json && node bin/tsconfig && npm run ci:postbuild",
     "ci:postbuild": "cp src/package.json ./dist/src/ && cp README.md ./dist/ && chmod +x ./dist/bin/cli.js",
-    "ci:pretest": "yarn ci:lint && yarn ci:build && rm -rf src/node_modules",
-    "ci:test": "yarn ci:pretest && yarn jest --env=node --config=.jest/config.js && yarn ci:posttest",
-    "ci:posttest": "yarn clean",
-    "ci:tag": "yarn start ./scripts/create-tag.yaml",
+    "ci:pretest": "npm run ci:lint && npm run ci:build && rm -rf src/node_modules",
+    "ci:test": "npm run ci:pretest && ./node_modules/.bin/jest --env=node --config=.jest/config.js && npm run ci:posttest",
+    "ci:posttest": "npm run clean",
+    "ci:tag": "npm run start ./scripts/create-tag.yaml",
     "ci:lint": "eslint --ext .ts ./src",
-    "ci:publish": "yarn publish --no-git-checks --access <PUBLISH.ACCESS> --tag <PUBLISH.TAG> && cd ../",
-    "ci:release": "yarn start ./scripts/create-release.yaml",
-    "ci:trigger": "yarn start ./scripts/trigger-vscode.yaml"
+    "ci:publish": "npm publish ./dist",
+    "ci:release": "npm run start ./scripts/create-release.yaml",
+    "ci:trigger": "npm run start ./scripts/trigger-vscode.yaml"
   },
   "repository": {
     "type": "git",

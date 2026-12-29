@@ -20,13 +20,13 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 26
-          cache: yarn
-      - run: yarn install --frozen-lockfile --ignore-engines
-      - run: yarn ci:test
+          node-version: ${{ vars.NODE_VERSION }}
+          cache: npm
+      - run: npm install
+      - run: npm run ci:test
 
       - name: Create a new tag
-        run: yarn ci:tag
+        run: npm run ci:tag
         env:
           GITHUBTOKEN: ${{ secrets.GIT_TOKEN }}
           LASTCOMMITSHA: ${{ github.SHA }}
