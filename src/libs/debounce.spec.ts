@@ -119,4 +119,47 @@ describe('debounce', () => {
     const fn = jest.fn()
     expect(() => debounce(fn, 50, { leading: false, trailing: false })).toThrow()
   })
+
+  test('should expose latest arguments via data getter and invoke onDone', async () => {
+    const fn = jest.fn()
+    const onDone = jest.fn()
+    const d = debounce(fn, 40, { trailing: true })
+    d.onDone = onDone
+
+    d('a', 1)
+    d('b', 2)
+    expect(d.data).toEqual(['b', 2])
+
+    await sleep(70)
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(fn).toHaveBeenCalledWith('b', 2)
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  test('flush with minWait skips execution inside cooldown window', async () => {
+    const fn = jest.fn()
+    const d = debounce(fn, 100, { leading: true, trailing: true })
+
+    d(1)
+    await sleep(10)
+    d(2)
+    d.flush(200)
+    await sleep(20)
+
+    expect(fn).toHaveBeenCalledTimes(1)
+    d.cancel()
+  })
+
+  test('dispose stops pending execution and ignores subsequent calls', async () => {
+    const fn = jest.fn()
+    const d = debounce(fn, 50, { trailing: true })
+
+    d(1)
+    d.dispose()
+    d(2)
+
+    await sleep(80)
+    expect(fn).not.toHaveBeenCalled()
+    expect(d.data).toBeUndefined()
+  })
 })

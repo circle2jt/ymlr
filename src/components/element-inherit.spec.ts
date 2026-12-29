@@ -12,7 +12,7 @@ afterEach(async () => {
   await scene.dispose()
 })
 
-test('Should ref "id" props to element proxy in $v', async () => {
+test('references element proxy by id in $v', async () => {
   scene = await Testing.createElementProxy(Scene, {
     content: `
 - id: echo1
@@ -24,7 +24,7 @@ test('Should ref "id" props to element proxy in $v', async () => {
   expect(echo1).toBe(scene.element.localVars.echo1)
 })
 
-test('Should run echo element', async () => {
+test('inherits and overrides properties from multiple templates', async () => {
   scene = await Testing.createElementProxy(Scene, {
     content: `
 - ->: school

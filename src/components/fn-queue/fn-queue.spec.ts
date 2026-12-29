@@ -10,7 +10,7 @@ afterEach(async () => {
 
 })
 
-test('fn-queue should be run correctly', async () => {
+test('executes queued job with file storage and passes queueData', async () => {
   Testing.vars.i = 0
   const fn = await Testing.createElementProxy<FNQueue>(FNQueue, {
     name: 'queue1',
@@ -30,13 +30,13 @@ test('fn-queue should be run correctly', async () => {
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
     setImmediate(async () => await fn.exec())
     await setTimeout(200)
-    expect(Testing.vars.key1 === 'value 1')
+    expect(Testing.vars.key1).toBe('value 1')
   } finally {
     fn.$.remove()
   }
 })
 
-test('fn-queue with concurrent > 1', async () => {
+test('runs up to concurrent limit in parallel when started manually', async () => {
   Testing.vars.rs = []
   const fn = await Testing.createElementProxy<FNQueue>(FNQueue, {
     name: 'queue2',
@@ -68,6 +68,64 @@ test('fn-queue with concurrent > 1', async () => {
     setImmediate(async () => { await fn.$.start() })
     await setTimeout(1000)
     expect(Testing.vars.rs).toHaveLength(5)
+  } finally {
+    fn.$.remove()
+  }
+})
+
+test('skips expired jobs using expiredJobAfter and auto-removes empty queue', async () => {
+  Testing.vars.executed = []
+  const fn = await Testing.createElementProxy<FNQueue>(FNQueue, {
+    name: 'queue-expired',
+    startup: false,
+    autoRemove: true,
+    queueFilter: {
+      expiredJobAfter: 30
+    }
+  }, {
+    runs: [
+      {
+        js: '$v.executed.push($r.ws().queueData)'
+      }
+    ]
+  })
+  try {
+    await fn.exec()
+    fn.$.push('stale')
+    await setTimeout(60)
+    fn.$.push('fresh')
+    await fn.$.start()
+    expect(Testing.vars.executed).toEqual(['fresh'])
+    expect(FNQueue.Caches.has('queue-expired')).toBe(false)
+  } finally {
+    fn.$.remove()
+  }
+})
+
+test('continues processing remaining jobs when skipError is true', async () => {
+  Testing.vars.processed = []
+  const fn = await Testing.createElementProxy<FNQueue>(FNQueue, {
+    name: 'queue-skip-error',
+    startup: false,
+    skipError: true,
+    autoRemove: true
+  }, {
+    runs: [
+      {
+        js: `
+          const item = $r.ws().queueData
+          if (item === 'bad') throw new Error('boom')
+          $v.processed.push(item)
+        `
+      }
+    ]
+  })
+  try {
+    await fn.exec()
+    fn.$.push('bad')
+    fn.$.push('good')
+    await fn.$.start()
+    expect(Testing.vars.processed).toEqual(['good'])
   } finally {
     fn.$.remove()
   }

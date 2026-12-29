@@ -65,3 +65,43 @@ test('test regex value', async () => {
   })
   expect(regex).toBeInstanceOf(RegExp)
 })
+
+test('eval object and array preserve mixed plain values', async () => {
+  Testing.vars.greeting = 'hi'
+  const result = await Testing.rootScene.getVars({
+    plain: 'hello',
+    num: 42,
+    flag: false,
+    nil: null,
+    expr: '${$v.greeting}',
+    list: [1, 'two', '${$v.greeting}!', null, true]
+  })
+  expect(result).toStrictEqual({
+    plain: 'hello',
+    num: 42,
+    flag: false,
+    nil: null,
+    expr: 'hi',
+    list: [1, 'two', 'hi!', null, true]
+  })
+})
+
+test('setVars supports @ws and @wps scopes', async () => {
+  const state: Record<string, any> = {}
+  const ctx = {
+    contextExpose: () => ({
+      ws: () => state
+    })
+  }
+  await Testing.rootScene.setVars('item@ws', 'value-1', ctx)
+  await Testing.rootScene.setVars({ 'other@wps': '${"value-2"}' }, undefined, ctx)
+  expect(state).toStrictEqual({
+    item: 'value-1',
+    other: 'value-2'
+  })
+})
+
+test('getVars throws when expression loops infinitely', async () => {
+  Testing.vars.loop = '${$v.loop}'
+  await expect(Testing.rootScene.getVars('${$v.loop}')).rejects.toThrow('loop forever')
+})

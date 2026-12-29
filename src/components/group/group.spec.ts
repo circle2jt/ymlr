@@ -323,3 +323,91 @@ test('should detach a tag to run in background', async () => {
   `)
   expect(result[2].result).toBeLessThan(Testing.vars.done)
 })
+
+test('should inherit template loaded from include file', async () => {
+  const f = new FileTemp()
+  try {
+    f.create(`
+- ->: chip beep
+  ;echo: beep
+`)
+    group = await Testing.createElementProxy(Group, {
+      name: 'Test include template'
+    }, {
+      runs: [
+        {
+          include: f.file
+        },
+        {
+          '<-': 'chip beep'
+        }
+      ]
+    })
+    await group.exec()
+    expect(group.result).toHaveLength(1)
+    expect(group.result[0].result).toBe('beep')
+  } finally {
+    f.remove()
+  }
+})
+
+test('should keep cached value across failure restart', async () => {
+  Testing.vars.attempts = 0
+  Testing.vars.seenCached = []
+  group = await Testing.createElementProxy(Group, {
+    name: 'Test restart cached'
+  }, {
+    runs: [
+      {
+        cached: {
+          token: '${"tok-" + $v.attempts}'
+        },
+        failure: {
+          restart: {
+            max: 1
+          }
+        },
+        js: `
+          $v.attempts++
+          $v.seenCached.push(this.cached.token)
+          if ($v.attempts === 1) throw new Error('retry once')
+          return this.cached.token
+        `
+      }
+    ]
+  })
+  await group.exec()
+  expect(Testing.vars.attempts).toBe(2)
+  expect(Testing.vars.seenCached).toEqual(['tok-0', 'tok-0'])
+})
+
+test('should retry on retryEvent and remove listener after firing', async () => {
+  const eventName = 'test-retry-event-cleanup'
+  Testing.vars.attempts = 0
+  group = await Testing.createElementProxy(Group, {
+    name: 'Test retryEvent'
+  }, {
+    runs: [
+      {
+        failure: {
+          retryEvent: eventName
+        },
+        js: `
+          $v.attempts++
+          if ($v.attempts === 1) throw new Error('wait event')
+          return 'ok'
+        `
+      }
+    ]
+  })
+
+  const execPromise = group.exec()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(Testing.rootSceneProxy.globalEvent.listenerCount(eventName)).toBe(1)
+
+  Testing.rootSceneProxy.globalEvent.emit(eventName)
+  await execPromise
+  expect(Testing.vars.attempts).toBe(2)
+  expect(Testing.rootSceneProxy.globalEvent.listenerCount(eventName)).toBe(0)
+})

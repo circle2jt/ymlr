@@ -140,4 +140,41 @@ describe('throttle', () => {
     expect(fn).toBeCalledTimes(2)
     expect(fn).toHaveBeenLastCalledWith(2)
   })
+
+  test('should expose latest arguments via data getter and invoke onDone', async () => {
+    const fn = jest.fn()
+    const onDone = jest.fn()
+    const t = throttle(fn, 40, { trailing: true })
+    t.onDone = onDone
+
+    t('x', 1)
+    t('y', 2)
+    expect(t.data).toEqual(['y', 2])
+
+    await sleep(70)
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(fn).toHaveBeenCalledWith('y', 2)
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  test('flush when idle resolves without calling callback', async () => {
+    const fn = jest.fn()
+    const t = throttle(fn, 50, { trailing: true })
+
+    await t.flush()
+    expect(fn).not.toHaveBeenCalled()
+  })
+
+  test('dispose cancels pending execution and ignores subsequent calls', async () => {
+    const fn = jest.fn()
+    const t = throttle(fn, 50, { trailing: true })
+
+    t(1)
+    t.dispose()
+    t(2)
+
+    await sleep(80)
+    expect(fn).not.toHaveBeenCalled()
+    expect(t.data).toBeUndefined()
+  })
 })
