@@ -22,7 +22,7 @@ import { type Formater } from './formater'
   ```yaml
     - vars:
         name: thanh
-    - echo: ${ $vars.name }
+    - echo: ${ $v.name }
   ```
 
   Print text with custom type. (Follow "chalk")

@@ -44,7 +44,7 @@ test('fn-singleton should be run correctly with no trailing', async () => {
         sleep: '200'
       },
       {
-        js: '$vars.i++'
+        js: '$v.i++'
       }
     ]
   })
@@ -69,7 +69,7 @@ test('fn-singleton should be run correctly with trailing is true', async () => {
         sleep: '200'
       },
       {
-        js: '$vars.i++'
+        js: '$v.i++'
       }
     ]
   })

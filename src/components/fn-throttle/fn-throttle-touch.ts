@@ -17,6 +17,15 @@ import { FNThrottleFlush } from './fn-throttle-flush'
   ```
 */
 export class FNThrottleTouch extends FNThrottleFlush {
+  throttleData: any
+
+  constructor(props: any) {
+    super(props)
+    if (typeof props === 'object' && props.throttleData) {
+      this.throttleData = props.throttleData
+    }
+  }
+
   override exec() {
     this.name?.forEach(name => { ThrottleManager.Instance.touch(name) })
   }

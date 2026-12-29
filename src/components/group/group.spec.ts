@@ -20,8 +20,8 @@ test('if - condition', async () => {
     runs: [
       {
         loop: '${[1,2,3]}',
-        if: '${$loopValue %2 === 0}',
-        echo: '${$loopValue}'
+        if: '${$r.lv %2 === 0}',
+        echo: '${$r.lv}'
       },
       {
         vars: {
@@ -43,23 +43,23 @@ test('elseif - condition', async () => {
       }
     },
     {
-      if: '${ $vars.i > 10 }',
+      if: '${ $v.i > 10 }',
       echo: '>10'
     },
     {
-      elseif: '${ $vars.i > 6 }',
+      elseif: '${ $v.i > 6 }',
       echo: '>6'
     },
     {
-      elseif: '${ $vars.i > 2 }',
+      elseif: '${ $v.i > 2 }',
       echo: '>2'
     },
     {
-      if: '${ $vars.i < 8 }',
+      if: '${ $v.i < 8 }',
       echo: '<8'
     },
     {
-      elseif: '${ $vars.i < 10 }',
+      elseif: '${ $v.i < 10 }',
       echo: '<10'
     },
     {
@@ -82,11 +82,11 @@ test('else - condition', async () => {
       }
     },
     {
-      if: '${ $vars.i > 10 }',
+      if: '${ $v.i > 10 }',
       echo: '>10'
     },
     {
-      elseif: '${ $vars.i > 6 }',
+      elseif: '${ $v.i > 6 }',
       echo: '>6'
     },
     {
@@ -108,7 +108,7 @@ test('loop', async () => {
   group = await Testing.createElementProxy(Group, [
     {
       loop: '${[1,2,3]}',
-      name: '${$loopValue}'
+      name: '${$r.lv}'
     }
   ])
   const steps = await group.exec()

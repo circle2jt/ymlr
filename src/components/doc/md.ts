@@ -56,7 +56,7 @@ export class MDDoc implements Element {
   }
 
   async exec() {
-    this.logger.emit('addIndent')
+    this.logger.addIndent()
     try {
       if (!this.includeDirs?.length || !this.saveTo) return
       this.includeDirs = this.includeDirs.map(dir => this.proxy.getPath(dir))
@@ -84,7 +84,7 @@ export class MDDoc implements Element {
 
       this.logger.info('Exported/Total files\t%d/%d', this.count.handled, this.count.handled + this.count.ignored)
     } finally {
-      this.logger.emit('removeIndent')
+      this.logger.removeIndent()
     }
   }
 

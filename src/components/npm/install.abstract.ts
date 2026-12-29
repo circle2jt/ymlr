@@ -44,11 +44,11 @@ export abstract class InstallAbstract implements Element {
       return sum
     }, [])
     if (!packsInstall.length) return false
-    if (this.proxy.name) this.logger.emit('addIndent')
+    if (this.proxy.name) this.logger.addIndent()
     try {
       await this.action(...packsInstall)
     } finally {
-      if (this.proxy.name) this.logger.emit('removeIndent')
+      if (this.proxy.name) this.logger.removeIndent()
     }
     return true
   }

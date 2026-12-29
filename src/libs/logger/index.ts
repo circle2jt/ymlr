@@ -1,4 +1,3 @@
-import EventEmitter from 'events'
 import { type ErrorStack } from 'src/libs/error-stack'
 import { Level } from './level'
 import { LevelFactory } from './level-factory'
@@ -6,7 +5,7 @@ import { SecretLevel } from './level/secret-level'
 import { LoggerFactory } from './logger-factory'
 import { LoggerCoreLevel, LoggerLevel } from './logger-level'
 
-export abstract class Logger extends EventEmitter {
+export abstract class Logger {
   protected _plainLog?: true
   private _level!: Level
   get level() {
@@ -122,7 +121,6 @@ export abstract class Logger extends EventEmitter {
   errorStack?: ErrorStack
 
   constructor(level: LoggerLevel | Level | boolean = LoggerLevel.info, context = '', errorStack: ErrorStack | undefined, protected parent?: Logger) {
-    super()
     if (context) this.context = context
     if (errorStack) this.errorStack = { ...errorStack }
     this.level = level instanceof Level ? level : LevelFactory.GetInstance(level)
@@ -152,8 +150,11 @@ export abstract class Logger extends EventEmitter {
     return this.level.is(level)
   }
 
+  addIndent(_indent = 1) {}
+  removeIndent(_indent = 1) {}
+
   dispose() {
-    this.removeAllListeners()
+    this.parent = undefined
   }
 
   private silent(..._: any[]) {

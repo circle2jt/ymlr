@@ -30,7 +30,7 @@ import { type FileStoreProps } from './file-store.props'
         // Save data to file
         fileDB.save()
 
-    - echo: ${$vars.fileDB.data}   # => ['item 1', 'item 2']
+    - echo: ${$v.fileDB.data}   # => ['item 1', 'item 2']
   ```
 */
 export class FileStore implements Element {

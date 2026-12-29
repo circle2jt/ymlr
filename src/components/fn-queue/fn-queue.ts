@@ -26,16 +26,16 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
           expiredJobAfter: 6000 # When jobs are pending after 6s, then auto be removed
         autoRemove: true        # Auto remove queue after finshed all of jobs. Default is false
         queueData:              # Pass input data to queue to do async task
-          dataFromParentState: ${ $ws().channelData.name }
+          dataFromParentState: ${ $r.ws().channelData.name }
       runs:
-        - echo: ${ $ws().queueData.key1 } is ${ $ws().queueData.value1 }
-        - echo: ${ $ws().queueData.dataFromParentState }
+        - echo: ${ $r.ws().queueData.key1 } is ${ $r.ws().queueData.value1 }
+        - echo: ${ $r.ws().queueData.dataFromParentState }
 
-        - echo: ${ $ws().queueData }        # Queue data
-        - echo: ${ $ws().queueErrorCount }  # Num of error when retry this job
-        - echo: ${ $ws().queueCreatedAt }   # Time which a queue is created for the first time
-        - echo: ${ $ws().queueCount }       # Count of queue which not done
-        - echo: ${ $ws().queueName }        # Queue name
+        - echo: ${ $r.ws().queueData }        # Queue data
+        - echo: ${ $r.ws().queueErrorCount }  # Num of error when retry this job
+        - echo: ${ $r.ws().queueCreatedAt }   # Time which a queue is created for the first time
+        - echo: ${ $r.ws().queueCount }       # Count of queue which not done
+        - echo: ${ $r.ws().queueName }        # Queue name
 
     - fn-queue:
         name: My Queue 1
@@ -53,7 +53,7 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
           path: /tmp/db        #  - Optional: Default is "tempdir/queuename"
           password: abc        #  - Optional: Default is no encrypted by password
       runs:
-        - echo: ${ $ws().queueData.key1 } is ${ $ws().queueData.value1 }
+        - echo: ${ $r.ws().queueData.key1 } is ${ $r.ws().queueData.value1 }
 
     - fn-queue:
         name: My Queue 1
@@ -75,7 +75,7 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
         skipError: false       # Not throw error when a job failed
         store: ${ $v.fileDataStore.$.store }
       runs:
-        - echo: ${ $ws().queueData.key1 } is ${ $ws().queueData.value1 }
+        - echo: ${ $r.ws().queueData.key1 } is ${ $r.ws().queueData.value1 }
 
     - fn-queue:
         name: My Queue 1
@@ -100,13 +100,13 @@ export class FNQueue implements Element {
     return { detach: true }
   }
 
-  name!: string
-  startup = true
-  concurrent = 1
-  timeout?: number
-  skipError = ENVGlobal.FN_QUEUE_SKIP_ERROR
-  autoRemove = false
-  queueData: any
+  public name!: string
+  public startup = true
+  public concurrent = 1
+  public timeout?: number
+  public skipError = ENVGlobal.FN_QUEUE_SKIP_ERROR
+  public autoRemove = false
+  public queueData: any
 
   queueFilter: {
     expiredJobAfter?: number
@@ -129,6 +129,7 @@ export class FNQueue implements Element {
   get availQueue(): QueueData[] {
     const queue = this._queue
     const expiredAfter = this.queueFilter.expiredJobAfter
+    const now = expiredAfter ? Date.now() : 0
 
     let write = 0
 
@@ -138,7 +139,7 @@ export class FNQueue implements Element {
       if (!job.createdAt) continue
 
       if (expiredAfter) {
-        if (Date.now() - job.createdAt > expiredAfter) continue
+        if (now - job.createdAt > expiredAfter) continue
         if (this.queueFilter.filter?.(job) === false) continue
       }
 
@@ -212,6 +213,10 @@ export class FNQueue implements Element {
     if (this._isStoped === false) {
       this.run()
     }
+  }
+
+  clear() {
+    this._queue = []
   }
 
   run() {

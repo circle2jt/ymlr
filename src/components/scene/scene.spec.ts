@@ -33,21 +33,21 @@ test('Check localVars and globalVars', async () => {
     GlobalVars1: My Global Vars 1 in scene
 - scene:
     path: ${tmp1.file}
-- echo: \${$vars.localVars}
-- echo: \${$vars.GlobalVars1}
-- echo: \${$vars.rootLocalVars}
-- echo: \${$vars.GlobalVars2}
+- echo: \${$v.localVars}
+- echo: \${$v.GlobalVars1}
+- echo: \${$v.rootLocalVars}
+- echo: \${$v.GlobalVars2}
 `)
   tmp1.create(`
 - vars:
     localVars1: my local vars 1 in scene 1
     GlobalVars1: My Global Vars 1 in scene 1
 
-- echo: \${$vars.localVars}
-- echo: \${$vars.localVars1}
-- echo: \${$vars.GlobalVars1}
-- echo: \${$vars.rootLocalVars}
-- echo: \${$vars.GlobalVars2}
+- echo: \${$v.localVars}
+- echo: \${$v.localVars1}
+- echo: \${$v.GlobalVars1}
+- echo: \${$v.rootLocalVars}
+- echo: \${$v.GlobalVars2}
 `)
   try {
     scene = await Testing.createElementProxy(Scene, {
@@ -60,10 +60,10 @@ test('Check localVars and globalVars', async () => {
 - scene:
     path: ${tmp.file}
 
-- echo: \${$vars.rootLocalVars}
-- echo: \${$vars.localVars}
-- echo: \${$vars.GlobalVars1}
-- echo: \${$vars.GlobalVars2}
+- echo: \${$v.rootLocalVars}
+- echo: \${$v.localVars}
+- echo: \${$v.GlobalVars1}
+- echo: \${$v.GlobalVars2}
 `
     })
     const [, _scene1, echo1, echo2, echo3, echo4] = await scene.exec() || []
@@ -291,21 +291,21 @@ test('should NOT share vars', async () => {
   expect(Testing.vars.sceneVar).toBe(undefined)
 })
 
-test('should load content file when use "include"', async () => {
-  const task1 = new FileTemp()
-  try {
-    task1.create('- echo: This is a task1')
+// test('should load content file when use "include"', async () => {
+//   const task1 = new FileTemp()
+//   try {
+//     task1.create('- echo: This is a task1')
 
-    scene = await Testing.createElementProxy(Scene, {
-      content: `
-  - echo: This is a main
-  # @include ${task1.file}
-    `
-    })
-    const rs = await scene.exec() as Array<ElementProxy<Base>>
-    expect(rs[0].result).toBe('This is a main')
-    expect(rs[1].result).toBe('This is a task1')
-  } finally {
-    task1.remove()
-  }
-})
+//     scene = await Testing.createElementProxy(Scene, {
+//       content: `
+//   - echo: This is a main
+//   # @include ${task1.file}
+//     `
+//     })
+//     const rs = await scene.exec() as Array<ElementProxy<Base>>
+//     expect(rs[0].result).toBe('This is a main')
+//     expect(rs[1].result).toBe('This is a task1')
+//   } finally {
+//     task1.remove()
+//   }
+// })

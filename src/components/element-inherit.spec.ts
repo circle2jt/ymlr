@@ -12,7 +12,7 @@ afterEach(async () => {
   await scene.dispose()
 })
 
-test('Should ref "id" props to element proxy in $vars', async () => {
+test('Should ref "id" props to element proxy in $v', async () => {
   scene = await Testing.createElementProxy(Scene, {
     content: `
 - id: echo1

@@ -21,7 +21,7 @@ test('cancel a fn-debounce', async () => {
   }, {
     runs: [
       {
-        js: '$vars.i++'
+        js: '$v.i++'
       }
     ]
   })

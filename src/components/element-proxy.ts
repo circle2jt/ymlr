@@ -1,11 +1,12 @@
-import { isAbsolute, join } from 'path'
+import { isAbsolute, join, resolve } from 'path'
 import { type Scene } from 'src/components/scene/scene'
+import ENVGlobal from 'src/env-global'
 import { bindFunctionScript, callFunctionScript } from 'src/libs/async-function'
 import { type ErrorStack } from 'src/libs/error-stack'
 import { GlobalEvent } from 'src/libs/global-event'
 import { type Logger } from 'src/libs/logger'
 import { LevelFactory } from 'src/libs/logger/level-factory'
-import { GetLoggerLevel, type LoggerLevel } from 'src/libs/logger/logger-level'
+import { GetLoggerLevel, LoggerLevel } from 'src/libs/logger/logger-level'
 import { isGetEvalExp, validateAlphaKey } from 'src/libs/variable'
 import { Constants } from 'src/managers/constants'
 import { UtilityFunctionManager } from 'src/managers/utility-function-manager'
@@ -42,7 +43,7 @@ export class ElementProxy<T extends Element> {
   static DEBUG_LIFE_CIRCLE = false
 
   /** |**  id
-    ID Reference to element object in the $vars
+    ID Reference to element object in the $v
     @position top
     @tag It's a property in a tag
     @example
@@ -51,7 +52,7 @@ export class ElementProxy<T extends Element> {
         echo: Hello
 
       - js: |
-          this.logger.debug($vars.echo1.content)
+          this.logger.debug($v.echo1.content)
 
     ```
   */
@@ -209,21 +210,23 @@ export class ElementProxy<T extends Element> {
     @example
     ```yaml
       - failure:
-          debug: warn                  # Show warning when failed
-          filterDebug: |-              # Filter error. Example: error message includes the text "ignore print error here" then not show log
+          debug: warn                                 # Show warning when failed
+          filterDebug: |-                             # Filter error. Example: error message includes the text "ignore print error here" then not show log
             return !error?.message?.includes('ignore print error here')
-          restart:                     # Try to restart 3 time before exit app. Each of retry, it will be sleep 3s before restart
+          restart:                                    # Try to restart 3 time before exit app. Each of retry, it will be sleep 3s before restart
             max: 3
-            sleep: 3s                  # wait 3s before retry
-            sequence:                  # all of failed elements in same name will be restart sequence after sleep time
+            sleep: 3s                                 # wait 3s before retry
+            # sleep: 3s,+3s,30s                       # the first wait 3s, the seconds is 6s, the third is 9s, ... max is 30s
+            # sleep: 3s,+1s,30s                       # the first wait 3s, the seconds is 4s, the third is 5s, ... max is 30s
+            sequence:                                 # all of failed elements in same name will be restart sequence after sleep time
               name: test
               sleep: 1s
-          retryEvent: retryIt          # After could not restart (reach of limit restart) then it wait event "retryIt" then retry. (Use "event'emit" for the trigger)
-          ignore: true                 # After retry 3 time failed, it keeps playing, not exit
+          retryEvent: retryIt                         # After could not restart (reach of limit restart) then it wait event "retryIt" then retry. (Use "event'emit" for the trigger)
+          ignore: true                                # After retry 3 time failed, it keeps playing, not exit
         js: |
           const a = 1/0
       - failure:
-          ignore: true                 # Ignore error then play the next
+          ignore: true                                # Ignore error then play the next
         js: |
           const a = 1/0
     ```
@@ -255,8 +258,8 @@ export class ElementProxy<T extends Element> {
         failure:
           restart: 2
         catch:
-          - name: Print the rror is ${ $ws().error.message } after retried 2 times    # => Should error here
-            js: throw $ws().error                                                     # Throw error
+          - name: Print the rror is ${ $r.ws().error.message } after retried 2 times    # => Should error here
+            js: throw $r.ws().error                                                     # Throw error
     ```
   */
 
@@ -271,10 +274,10 @@ export class ElementProxy<T extends Element> {
         failure:
           restart: 2
         catch:
-          - name: Print the error is ${ $ws().error.message } after retried 2 times     # => Should error here
+          - name: Print the error is ${ $r.ws().error.message } after retried 2 times     # => Should error here
             js: throw new Error('Error in catch')
         finally:
-          - name: Should show error in catch is ${ $ws().error.message }                # => Error in catch
+          - name: Should show error in catch is ${ $r.ws().error.message }                # => Error in catch
     ```
   */
   finally?: Array<GroupProps | GroupItemProps>
@@ -360,9 +363,9 @@ export class ElementProxy<T extends Element> {
     ```yaml
       - loop: ${ [1,2,3] }
         runs:
-          - if: ${ $lv === 2 }
+          - if: ${ $r.lv === 2 }
             cached:                                             # Cached value to reuse after restart
-              lv: ${ $lv }
+              lv: ${ $r.lv }
             js: throw new Error('error here ' + this.cached.lv)
             failure:
               ignore: true
@@ -424,7 +427,7 @@ export class ElementProxy<T extends Element> {
     - If the first character is uppercase, it's auto assigned to global which is used in the program (all of scenes)
     - If the first character is NOT uppercase, it will be assigned to scene scope which is only used in the scene
     Variables:
-      - `$v`, `$vars`: Reference to variables
+      - `$v`, `$v`: Reference to variables
     @position top
     @tag It's a property in a tag
     @example
@@ -432,7 +435,7 @@ export class ElementProxy<T extends Element> {
     ```yaml
       - echo: Hello world
         vars: helloText             # Save output from echo to global variable "helloText"
-      - echo: ${$vars.helloText}    # => Hello world
+      - echo: ${$v.helloText}    # => Hello world
 
       - vars:
           MainName: global var      # Is used in all of scenes
@@ -466,12 +469,12 @@ export class ElementProxy<T extends Element> {
         vars:
           myResponseData: ${ this.$.response.data }                         # Assign response data to scene variable
           MyResponseData: ${ this.$.response.data }                         # Assign response data to global variable
-          _: ${ $ws().responseDataInContext = this.$.response.data } # Assign response data to context variable
+          _: ${ $r.ws().responseDataInContext = this.$.response.data } # Assign response data to context variable
 
-      - echo: ${$vars.MainName}      # => global var
-      - echo: ${$vars.mainName}      # => local var
-      - echo: ${$vars.name}          # => undefined
-      - echo: ${$vars.Name}          # => global name here
+      - echo: ${$v.MainName}      # => global var
+      - echo: ${$v.mainName}      # => local var
+      - echo: ${$v.name}          # => undefined
+      - echo: ${$v.Name}          # => global name here
     ```
     A scene file `child.scene.yaml` is:
     ```yaml
@@ -479,18 +482,18 @@ export class ElementProxy<T extends Element> {
           Name: global name here
           name: scene name here     # Only used in this scene
 
-      - echo: ${$vars.MainName}      # => global var
-      - echo: ${$vars.mainName}      # => undefined
-      - echo: ${$vars.name}          # => scene name here
-      - echo: ${$vars.Name}          # => global name here
+      - echo: ${$v.MainName}      # => global var
+      - echo: ${$v.mainName}      # => undefined
+      - echo: ${$v.name}          # => scene name here
+      - echo: ${$v.Name}          # => global name here
     ```
   */
   vars?: VarsProps
   /** |**  loop
     Loop to run items with a condition.
     Variables:
-      - `$lv`, `$loopValue`: Get loop value
-      - `$lk`, `$loopKey`: Get loop key
+      - `$r.lv`: Get loop value
+      - `$r.lk`: Get loop key
     @position top
     @tag It's a property in a tag
     @example
@@ -498,8 +501,8 @@ export class ElementProxy<T extends Element> {
     ```yaml
       - vars:
           arrs: [1,2,3,4]
-      - loop: ${$vars.arrs}
-        echo: Index is ${$loopKey}, value is ${$loopValue}    # $loopKey ~ this.loopKey AND $loopValue ~ this.loopValue
+      - loop: ${$v.arrs}
+        echo: Index is ${$r.lk}, value is ${$r.lv}    # $r.lk ~ this.loopKey AND $r.lv ~ this.loopValue
       # =>
       # Index is 0, value is 1
       # Index is 1, value is 2
@@ -514,8 +517,8 @@ export class ElementProxy<T extends Element> {
             "name": "thanh",
             "sex": "male"
           }
-      - loop: ${$vars.obj}
-        echo: Key is ${$loopKey}, value is ${$loopValue}
+      - loop: ${$v.obj}
+        echo: Key is ${$r.lk}, value is ${$r.lv}
       # =>
       # Key is name, value is thanh
       # Key is sex, value is male
@@ -525,8 +528,8 @@ export class ElementProxy<T extends Element> {
     ```yaml
       - vars:
           i: 0
-      - loop: ${$vars.i < 3}
-        echo: value is ${$vars.i++}
+      - loop: ${$v.i < 3}
+        echo: value is ${$v.i++}
       # =>
       # value is 0
       # value is 1
@@ -537,7 +540,7 @@ export class ElementProxy<T extends Element> {
     ```yaml
       - vars:
           arrs: [1,2,3]
-      - loop: ${$vars.arrs}
+      - loop: ${$v.arrs}
         name: group ${$loopValue}
         runs:
           - echo: value is ${$loopValue}                                  # => item value is "1" then "2" then "3"
@@ -562,10 +565,10 @@ export class ElementProxy<T extends Element> {
       - vars:
           number: 11
 
-      - if: ${$vars.number === 11}
+      - if: ${$v.number === 11}
         echo: Value is 11                   # => Value is 11
 
-      - elseif: ${$vars.number > 10}
+      - elseif: ${$v.number > 10}
         echo: Value is greater than 10      # =>
 
       - else:
@@ -584,13 +587,13 @@ export class ElementProxy<T extends Element> {
       - vars:
           number: 11
 
-      - if: ${$vars.number === 11}
+      - if: ${$v.number === 11}
         echo: Value is 11                   # => Value is 11
 
-      - elseif: ${$vars.number > 10}
+      - elseif: ${$v.number > 10}
         echo: Value is greater than 10      # =>
 
-      - elseif: ${$vars.number < 10}
+      - elseif: ${$v.number < 10}
         echo: Value is lessthan than 10     # =>
 
       - echo: Done                          # => Done
@@ -606,10 +609,10 @@ export class ElementProxy<T extends Element> {
       - vars:
           number: 11
 
-      - case: ${$vars.number === 11}        # When reach the conditional then execute and skip the next steps
+      - case: ${$v.number === 11}        # When reach the conditional then execute and skip the next steps
         echo: Value is 11
 
-      - case: ${$vars.number > 10}
+      - case: ${$v.number > 10}
         echo: Value is greater than 10      # When reach the conditional then execute and skip the next steps
 
       - echo: Done                          # Never echo when reach the any conditional
@@ -625,13 +628,13 @@ export class ElementProxy<T extends Element> {
       - vars:
           number: 11
 
-      - if: ${$vars.number === 11}
+      - if: ${$v.number === 11}
         echo: Value is 11                   # => Value is 11
 
-      - if: ${$vars.number > 10}
+      - if: ${$v.number > 10}
         echo: Value is greater than 10      # => Value is greater than 10
 
-      - if: ${$vars.number < 10}
+      - if: ${$v.number < 10}
         echo: Value is lessthan than 10     # =>
 
       - echo: Done                          # => Done
@@ -689,7 +692,7 @@ export class ElementProxy<T extends Element> {
           url: /product/1
         vars: product
 
-      - name: The product ${$vars.product.name} is in the categories ${$vars.categories.map(c => c.name)}
+      - name: The product ${$v.product.name} is in the categories ${$v.categories.map(c => c.name)}
     ```
   */
   async?: boolean | string
@@ -714,7 +717,7 @@ export class ElementProxy<T extends Element> {
   /** |**  parentState
     - Set/Get value to context variables. Used in tags support `runs` and support parentState
     Variables:
-      - `$wps.deref()`, `$ws()`: Reference to context state
+      - `$r.ws()`: Reference to context state
     @position top
     @tag It's used in js code
     @example
@@ -723,8 +726,8 @@ export class ElementProxy<T extends Element> {
         event'on:
           name: test-event
         runs:
-          - echo: ${ $ws().eventData }   # => { name: Test event, data: Hello }
-          - echo: ${ $ws().eventOpts }            # => [ params 1, params 2 ]
+          - echo: ${ $r.ws().eventData }   # => { name: Test event, data: Hello }
+          - echo: ${ $r.ws().eventOpts }            # => [ params 1, params 2 ]
 
       - event'emit:
           name: test-event
@@ -735,7 +738,7 @@ export class ElementProxy<T extends Element> {
             - params 1
             - params 2
     ```
-    Access $ws() incursive
+    Access $r.ws() incursive
     ```yaml
       - name: Connect to redis
         ymlr-redis:
@@ -743,18 +746,18 @@ export class ElementProxy<T extends Element> {
         runs:
           - name: access redis
             js: |
-              await $ws().redis.client.publish('test-event/ping', 'level 1')
+              await $r.ws().redis.client.publish('test-event/ping', 'level 1')
 
           - name: after redis is connected, start listening to handle an events
             event'on:
               name: test-event
             runs:
-              - echo: ${ $ws().eventData }   # => { name: Test event, data: Hello }
-              - echo: ${ $ws().eventOpts }            # => [ params 1, params 2 ]
+              - echo: ${ $r.ws().eventData }   # => { name: Test event, data: Hello }
+              - echo: ${ $r.ws().eventOpts }            # => [ params 1, params 2 ]
 
               - name: access redis
                 js: |
-                  await $ws().redis.client.publish('test-event/ping', 'level 2')
+                  await $r.ws().redis.client.publish('test-event/ping', 'level 2')
 
       - event'emit:
           name: test-event
@@ -766,18 +769,21 @@ export class ElementProxy<T extends Element> {
             - params 2
     ```
   */
-  private _weakParentState: any | null
-  private weakParentState!: WeakRef<any>
-  get wps(): WeakRef<any> {
-    if (this.weakParentState) return this.weakParentState
+  private _weakParentState: any | null = null
+  private _wpsRef?: { deref: () => any }
+  get wps(): { deref: () => any } {
+    if (this._wpsRef) return this._wpsRef
     if (this._creator) return this._creator.proxy.wps
     this.wps = {}
-    return this.weakParentState
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    return this._wpsRef!
   }
 
   set wps(weakParentState: any) {
     this._weakParentState = weakParentState
-    this.weakParentState = new WeakRef(this._weakParentState)
+    if (!this._wpsRef) {
+      this._wpsRef = { deref: () => this._weakParentState }
+    }
   }
 
   _curDir?: string
@@ -814,7 +820,7 @@ export class ElementProxy<T extends Element> {
     if (p.startsWith('~/')) return join(this.rootSceneProxy.curDir, p.substring(2))
     if (p.startsWith('../')) return join(this.curDir, '..', p.substring(3))
     if (p.startsWith('./')) return join(this.curDir, p.substring(2))
-    if (isAbsolute(p)) return p
+    if (isAbsolute(p)) return resolve(p)
     return p
   }
 
@@ -897,49 +903,18 @@ export class ElementProxy<T extends Element> {
     this._logger = logger
   }
 
-  get contextExpose() {
-    const that = new WeakRef(this)
-    const ctx: any = {
-      $ws: this.wps.deref.bind(this.wps)
-    }
-    Object.defineProperties(ctx, {
-      $wps: {
-        enumerable: true,
-        configurable: false,
-        get() {
-          return that.deref()?.wps
-        }
+  contextExpose() {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const self = this
+    return {
+      ws: () => self.wps.deref(),
+      get lk() {
+        return self.loopKey
       },
-      $loopKey: {
-        enumerable: true,
-        configurable: false,
-        get() {
-          return that.deref()?.loopKey
-        }
-      },
-      $loopValue: {
-        enumerable: true,
-        configurable: false,
-        get() {
-          return that.deref()?.loopValue
-        }
-      },
-      $lk: {
-        enumerable: true,
-        configurable: false,
-        get() {
-          return that.deref()?.loopKey
-        }
-      },
-      $lv: {
-        enumerable: true,
-        configurable: false,
-        get() {
-          return that.deref()?.loopValue
-        }
+      get lv() {
+        return self.loopValue
       }
-    })
-    return ctx
+    }
   }
 
   result?: any
@@ -949,6 +924,7 @@ export class ElementProxy<T extends Element> {
 
   constructor(public element: T, props: any = {}) {
     globalThis.copyProps(this, props)
+    // this.tag = element.constructor?.name
     Object.defineProperty(element, 'proxy', {
       enumerable: false,
       configurable: false,
@@ -991,7 +967,7 @@ export class ElementProxy<T extends Element> {
   async setVarsAfterExec() {
     if (this.vars) {
       const keys = await this.scene.setVars(this.vars, this.result, this)
-      if (!keys?.length) return
+      if (!keys?.length || !this.logger.is(LoggerLevel.trace)) return
       this.logger.trace('[vars] \t%j', keys.reduce<Record<string, any>>((sum, e) => {
         sum[e] = this.scene.localVars[e]
         return sum
@@ -1009,7 +985,9 @@ export class ElementProxy<T extends Element> {
     }
 
     const element: any = this.element
-    const ignoredProps = new Set(element.ignoreEvalProps ?? [])
+    const ignoredProps = element.ignoreEvalProps?.length
+      ? new Set(element.ignoreEvalProps)
+      : undefined
 
     const tasks: Array<Promise<unknown>> = []
 
@@ -1017,7 +995,7 @@ export class ElementProxy<T extends Element> {
       if (
         !validateAlphaKey(key) ||
         DEFAULT_IGNORE_EVAL_ELEMENT_PROPS.has(key) ||
-        ignoredProps.has(key) ||
+        ignoredProps?.has(key) ||
         !isGetEvalExp(element[key])
       ) {
         continue
@@ -1045,49 +1023,17 @@ export class ElementProxy<T extends Element> {
     await Promise.all(tasks)
   }
 
-  // async evalPropsBeforeExec() {
-  //   if (this.failure?.filterDebug && typeof this.failure.filterDebug === 'string') {
-  //     this.failure.filterDebug = await bindFunctionScript(this.failure.filterDebug, this,
-  //       'error'
-  //     )
-  //   }
-
-  //   const { element } = this as any
-  //   const proms = Object.keys(element)
-  //     .filter(key => validateAlphaKey(key) &&
-  //       // REGEX_VALIDATE_VARS_NAME.test(key) &&
-  //       !DEFAULT_IGNORE_EVAL_ELEMENT_PROPS.has(key) &&
-  //       !this.element.ignoreEvalProps?.includes(key) &&
-  //       isGetEvalExp(element[key])
-  //     )
-  //     .map(async key => {
-  //       element[key] = await this.scene.getVars(element[key], this)
-  //     })
-  //   const baseProps = Object.keys(this)
-  //   proms.push(...baseProps
-  //     .filter(key =>
-  //       DEFAULT_AUTO_EVAL_BASE_PROPS.has(key) &&
-  //       isGetEvalExp((this as any)[key])
-  //     )
-  //     .map(async key => {
-  //       (this as any)[key] = await this.scene.getVars((this as any)[key], this)
-  //     }))
-  //   if (proms.length) {
-  //     await Promise.all(proms)
-  //   }
-  // }
-
   async callFunctionScript(script: string, others: Record<string, any> = {}) {
+    const $r = this.contextExpose()
     const rs = await callFunctionScript(script, this, {
       ...others,
-      ...this.contextExpose,
-      $vars: this.scene.localVars,
+      $r,
+      $ws: $r.ws,
+      $lv: $r.lv,
+      $lk: $r.lk,
       $v: this.scene.localVars,
-      $utils: this.rootScene.globalUtils,
       $u: this.rootScene.globalUtils,
-      $const: Constants,
       $c: Constants,
-      $env: process.env,
       $e: process.env
     })
     return rs
@@ -1103,7 +1049,7 @@ export class ElementProxy<T extends Element> {
     ElementProxy.DEBUG_LIFE_CIRCLE && this.globalEvent.emit('@elementProxy:exec.0', this)
 
     const isAddIndent = this.parentProxy?.logger.meta?.printedName
-    if (isAddIndent) this.logger.emit('addIndent')
+    if (isAddIndent) this.logger.addIndent()
     try {
       try {
         await this.evalPropsBeforeExec()
@@ -1148,7 +1094,7 @@ export class ElementProxy<T extends Element> {
       ElementProxy.DEBUG_LIFE_CIRCLE && this.globalEvent.emit('@elementProxy:exec.1', this, err)
       throw err
     } finally {
-      if (isAddIndent) this.logger.emit('removeIndent')
+      if (isAddIndent) this.logger.removeIndent()
       ElementProxy.DEBUG_LIFE_CIRCLE && this.globalEvent.emit('@elementProxy:exec.1', this)
     }
     return this.result
@@ -1156,10 +1102,10 @@ export class ElementProxy<T extends Element> {
 
   async isValid() {
     if (this.placeholder) {
-      await this.scene.getVars(this.placeholder, this)
+      this.placeholder = await this.scene.getVars(this.placeholder, this)
     }
     if (this.cached) {
-      await this.scene.getVars(this.cached, this)
+      this.cached = await this.scene.getVars(this.cached, this)
     }
     const condition = this.elseif ?? this.if
     const isValid = (condition === undefined) || await this.scene.getVars(condition, this)
@@ -1200,9 +1146,18 @@ export class ElementProxy<T extends Element> {
         try {
           await this.element.dispose?.()
         } finally {
+          this.rootScene?.onAppExit?.delete(this.element as any)
           this._logger?.dispose()
-          this._logger = this._weakParentState = null;
-          (this.weakParentState as any) = null
+          this._logger = null
+          this._weakParentState = null
+          this._wpsRef = undefined
+          this.cached = undefined
+          this.placeholder = undefined
+          this.elementAsyncProps = undefined
+          if (!ENVGlobal.DEBUG_GROUP_RESULT) {
+            this.result = undefined
+            this.error = undefined
+          }
         }
       }
     } finally {

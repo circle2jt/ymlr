@@ -22,7 +22,7 @@ test('cancel a fn-throttle', async () => {
   }, {
     runs: [
       {
-        js: '$vars.i++'
+        js: '$v.i++'
       }
     ]
   })

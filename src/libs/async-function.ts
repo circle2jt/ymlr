@@ -5,6 +5,7 @@ type AsyncFunctionConstructor = new (
 
 const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor as AsyncFunctionConstructor
 
+const MAX_CACHE_SIZE = 500
 const functionCache = new Map<string, AnyFunction>()
 
 function compileFunction(script: string, args: string[] = []): AnyFunction {
@@ -15,6 +16,12 @@ function compileFunction(script: string, args: string[] = []): AnyFunction {
 
   if (!fn) {
     fn = new AsyncFunction(...args, script)
+    if (functionCache.size >= MAX_CACHE_SIZE) {
+      const oldestKey = functionCache.keys().next().value
+      if (oldestKey !== undefined) {
+        functionCache.delete(oldestKey)
+      }
+    }
     functionCache.set(key, fn)
   }
 
@@ -28,16 +35,10 @@ export async function callFunctionScript(
 ): Promise<any> {
   const keys = Object.keys(others)
   const args = keys.map(key => others[key])
-
-  // Preserve the existing behavior: `require` is always available.
-  const requireIndex = keys.indexOf('require')
-  if (requireIndex === -1) {
-    keys.unshift('require')
-    args.unshift(require)
-  } else {
-    args[requireIndex] = others.require
+  if (!Object.prototype.hasOwnProperty.call(others, 'require')) {
+    keys.push('require')
+    args.push(require)
   }
-
   return compileFunction(script, keys).call(ctx, ...args)
 }
 

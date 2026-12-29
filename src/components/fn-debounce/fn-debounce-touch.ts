@@ -17,7 +17,16 @@ import { FNDebounceFlush } from './fn-debounce-flush'
   ```
 */
 export class FNDebounceTouch extends FNDebounceFlush {
+  debounceData: any
+
+  constructor(props: any) {
+    super(props)
+    if (typeof props === 'object' && props.debounceData) {
+      this.debounceData = props.debounceData
+    }
+  }
+
   override exec() {
-    this.name?.forEach(name => { DebounceManager.Instance.touch(name) })
+    this.name?.forEach(name => { DebounceManager.Instance.touch(name, this.debounceData) })
   }
 }

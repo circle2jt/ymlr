@@ -1,6 +1,5 @@
-import assert from 'assert'
 import ENVGlobal from 'src/env-global'
-import { singleton } from 'src/libs/singleton-function'
+import { singleton } from 'src/libs/singleton'
 import { SingletonManager } from 'src/managers/singleton-manager'
 import { type ElementProxy } from '../element-proxy'
 import { type Element } from '../element.interface'
@@ -20,7 +19,7 @@ type SingletonFunc = ReturnType<typeof singleton>
         autoRemove: true            # Auto remove after done
         skipError: false            # Ignore error in the running
         singletonData:              # Pass input data to singleton to do async task
-          dataFromParentState: ${ $ws().channelData.name }
+          dataFromParentState: ${ $r.ws().channelData.name }
       runs:
         - echo: Do this when it's free for 1s
   ```
@@ -56,16 +55,13 @@ export class FNSingleton implements Element {
   }
 
   async exec() {
-    assert(this.name?.length, 'name is required')
+    if (!this.name) this.name = `fn-singleton-${this.proxy.$u.uuid}`
 
     const manager = SingletonManager.Instance
-
     if (manager.has(this.name)) {
       manager.touch(this.name, this.singletonData)
       return
     }
-
-    assert(this.proxy.runs, 'runs is required')
 
     this.logger.trace('%s: create a new one', this.name)
 

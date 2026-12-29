@@ -21,7 +21,7 @@ test('flush a fn-throttle', async () => {
   }, {
     runs: [
       {
-        js: '$vars.id++'
+        js: '$v.id++'
       }
     ]
   })

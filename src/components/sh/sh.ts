@@ -64,16 +64,17 @@ export class Sh implements Element {
   process?: boolean
   bin: boolean | string = '/bin/sh'
   opts?: SpawnOptionsWithoutStdio | ExecFileOptions
-  exitCodes = [0, null, undefined]
+  exitCodes: Array<number | null | undefined> = [0]
   plainExecuteLog?: boolean
 
   public resultCode?: number | null
   public resultSignal?: NodeJS.Signals | null
+  public isRunning = false
+  public childProcess?: ChildProcess
 
   private abortController?: AbortController
   private filePath?: string
   private tempFile?: FileTemp
-  childProcess?: ChildProcess
 
   constructor(props: ShProps) {
     if (typeof props === 'string') {
@@ -110,17 +111,25 @@ export class Sh implements Element {
     if (this.timeout) {
       this.timeout = formatTextToMs(this.timeout)
     }
+    this.resultCode = undefined
+    this.resultSignal = undefined
     this.abortController = new AbortController()
-    if (this.process === true) {
-      const rs = await this.execLongScript()
+    this.isRunning = true
+    try {
+      if (this.process === true) {
+        const rs = await this.execLongScript()
+        return rs
+      }
+      const rs = await this.execShortScript()
       return rs
+    } finally {
+      this.isRunning = false
     }
-    const rs = await this.execShortScript()
-    return rs
   }
 
   private async execLongScript() {
-    const logger = this.plainExecuteLog ? this.logger.clone().plainLog() : this.logger
+    const clonedLogger = this.plainExecuteLog ? this.logger.clone().plainLog() : undefined
+    const logger = clonedLogger ?? this.logger
     try {
       const rs = await new Promise((resolve, reject) => {
         let logs: string[] | undefined
@@ -151,20 +160,20 @@ export class Sh implements Element {
         }
         if (logs || logger.is(LoggerLevel.trace)) {
           this.childProcess.stdout?.on('data', msg => {
-            msg = msg.toString().replace(/\n$/, '')
+            msg = msg.toString() // .replace(/\n$/, '')
             logs?.push(msg)
             logger.trace(msg)
           })
         }
         if (logs || logger.is(LoggerLevel.error)) {
           this.childProcess.stderr?.on('data', msg => {
-            msg = msg.toString().replace(/\n$/, '')
+            msg = msg.toString() // .replace(/\n$/, '')
             logs?.push(msg)
             logger.error(msg)
           })
         }
-        this.childProcess.on('exit', (code: any, signal) => {
-          if (code || signal) {
+        this.childProcess.on('exit', (code, signal) => {
+          if (code !== 0 || signal !== null) {
             this.logger.warn(`Exit code=${code}, signal=${signal}`)
           }
         })
@@ -183,7 +192,7 @@ export class Sh implements Element {
       })
       return rs
     } catch (err: any) {
-      if (!this.childProcess?.exitCode || !this.exitCodes.includes(this.childProcess.exitCode)) {
+      if (this.childProcess && !this.exitCodes.includes(this.childProcess.exitCode)) {
         err.more = {
           file: this.filePath,
           script: this.script,
@@ -192,6 +201,7 @@ export class Sh implements Element {
         throw err
       }
     } finally {
+      clonedLogger?.dispose()
       this.resultCode = this.childProcess?.exitCode
       this.resultSignal = this.childProcess?.signalCode
     }
@@ -199,8 +209,9 @@ export class Sh implements Element {
 
   private async execShortScript() {
     let log: string | undefined
+    const clonedLogger = this.plainExecuteLog ? this.logger.clone().plainLog() : undefined
     try {
-      const logger = this.plainExecuteLog ? this.logger.clone().plainLog() : this.logger
+      const logger = clonedLogger ?? this.logger
       log = await new Promise((resolve, reject) => {
         const cb = (err: any, stdout: string, stderr: string) => {
           if (err) {
@@ -232,7 +243,7 @@ export class Sh implements Element {
         }
       })
     } catch (err: any) {
-      if (!this.childProcess?.exitCode || !this.exitCodes.includes(this.childProcess.exitCode)) {
+      if (this.childProcess && !this.exitCodes.includes(this.childProcess.exitCode)) {
         err.more = {
           file: this.filePath,
           script: this.script
@@ -240,14 +251,27 @@ export class Sh implements Element {
         throw err
       }
     } finally {
+      clonedLogger?.dispose()
       this.resultCode = this.childProcess?.exitCode
       this.resultSignal = this.childProcess?.signalCode
     }
     return log
   }
 
-  async stop(code: NodeJS.Signals = 'SIGKILL') {
-    this.childProcess?.kill(code)
+  async stop(code: NodeJS.Signals = 'SIGTERM') {
+    const child = this.childProcess
+    if (!child || child.exitCode !== null) return
+
+    child.kill(code)
+
+    await new Promise<void>(resolve => {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        resolve()
+        return
+      }
+
+      child.once('close', () => { resolve() })
+    })
   }
 
   async dispose() {

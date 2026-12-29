@@ -3,7 +3,6 @@ import { load } from 'js-yaml'
 import merge from 'lodash.merge'
 import { type ElementProxy } from '../element-proxy'
 import { type Element } from '../element.interface'
-import { type Include } from '../include/include'
 import { type YmlrLoadProps } from './ymlr-load.props'
 
 /** |**  ymlr'load
@@ -134,14 +133,14 @@ export class YmlrLoad implements Element {
         } else {
           props = opts
         }
-        const elemProxy = await this.proxy.rootScene.createAndExecuteElement(undefined, 'include', {}, {
+        const { result } = await this.proxy.rootScene.createAndExecuteElement(undefined, 'include', {}, {
           validDirPattern: this.validDirPattern,
           validFilePattern: this.validFilePattern,
           ...props,
           _errorStack: false,
           returnType: Object
-        }) as ElementProxy<Include>
-        const newData: any = await this.handle(elemProxy?.result)
+        }) || {}
+        const newData: any = await this.handle(result)
         data = merge(others, newData)
         return data
       }

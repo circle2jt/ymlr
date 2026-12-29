@@ -13,7 +13,7 @@ import { GroupShadow } from './group-shadow'
 import { type GroupItemProps, type GroupProps } from './group.props'
 import { Restartor } from './restartor'
 
-export const QUICK_TAG_REGEX = /^([~;]*)([a-zA-Z0-9].*)/
+export const QUICK_TAG_REGEX = /^([~;]*)((?:([a-zA-Z0-9].*)|(<-|->)))/
 
 enum ExecReturnCode {
   CONTINUE = 1,
@@ -45,6 +45,7 @@ interface IncludeResult {
   ```
 */
 export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements Element {
+  private static readonly MAX_SEQUENCE_CACHE = 200
   private static readonly SequenceRestartJob = new Map<string, Sequence>()
 
   readonly isRootScene?: boolean
@@ -103,13 +104,19 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
     props: any,
     baseProps: any = {}
   ) {
-    const elem = await this.newElement(nameOrClass, props)
+    const elem = await this.newElement(nameOrClass, props) as T
 
     if (elem.overrideProxyProps) {
-      globalThis.copyProps(baseProps, elem.overrideProxyProps())
+      const overrideProps = elem.overrideProxyProps()
+      // baseProps = copyProps(baseProps, overrideProps)
+      Object.keys(overrideProps)
+        .filter(key => baseProps[key] === undefined)
+        .forEach(key => {
+          baseProps[key] = overrideProps[key]
+        })
     }
 
-    const elemProxy = new ElementProxy(elem, baseProps) as ElementProxy<T>
+    const elemProxy = new ElementProxy(elem, baseProps)
 
     let tagName =
       baseProps.tag ||
@@ -170,7 +177,7 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
     const appEvent = elemProxy.$ as any as AppEvent
 
     if (typeof appEvent.onAppExit === 'function') {
-      this.rootScene.onAppExit.push(appEvent)
+      this.rootScene.onAppExit.add(appEvent)
     }
 
     if (Object.getOwnPropertyDescriptor(elem, 'innerRunsProxy')) {
@@ -321,13 +328,14 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
     for (const key of Object.keys(props)) {
       if (props[key] === undefined) continue
 
+      if (validateProp(key)) continue
+
       const match = key.match(QUICK_TAG_REGEX)
       if (!match) continue
 
-      const prefix = match[1]
-      const tag = match[2]
+      const [, prefix, , tag, specProp] = match
 
-      if (!prefix || !tag) continue
+      if (!prefix && !tag) continue
 
       if (!props.async && prefix.includes('~')) {
         props.async = true
@@ -336,8 +344,8 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
       if (!props.template && prefix.includes(';')) {
         props.template = true
       }
-
-      props[tag] = props[key]
+      if (tag) props[tag] = props[key]
+      if (specProp) props[specProp] = props[key]
       props[key] = undefined
     }
 
@@ -383,14 +391,14 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
     }
 
     if (loop === undefined) {
-      const elemProxy = await this.createAndExecuteElement(
+      const { elemProxy } = await this.createAndExecuteElement(
         asyncJobs,
         tagName,
         baseProps,
         elemProps,
         undefined,
         opts.parentState
-      )
+      ) || {}
 
       if (elemProxy) {
         opts.isPassedCondition = !!baseProps.if || !!baseProps.elseif
@@ -410,14 +418,14 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
 
     if (Array.isArray(loopCondition)) {
       for (let i = 0; i < loopCondition.length; i++) {
-        const elemProxy = await this.executeLoopItem(
+        const { elemProxy } = await this.executeLoopItem(
           tagName,
           elemProps,
           baseProps,
           { loopKey: i, loopValue: loopCondition[i] },
           asyncJobs,
           opts.parentState
-        )
+        ) || {}
 
         if (elemProxy) result?.push(elemProxy)
       }
@@ -429,14 +437,14 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
       const keys = Object.keys(loopCondition)
 
       for (const key of keys) {
-        const elemProxy = await this.executeLoopItem(
+        const { elemProxy } = await this.executeLoopItem(
           tagName,
           elemProps,
           baseProps,
           { loopKey: key, loopValue: loopCondition[key] },
           asyncJobs,
           opts.parentState
-        )
+        ) || {}
 
         if (elemProxy) result?.push(elemProxy)
       }
@@ -448,14 +456,14 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
       let currentCondition: any = loopCondition
 
       do {
-        const elemProxy = await this.executeLoopItem(
+        const { elemProxy } = await this.executeLoopItem(
           tagName,
           elemProps,
           baseProps,
           { loopValue: currentCondition },
           asyncJobs,
           opts.parentState
-        )
+        ) || {}
 
         if (elemProxy) result?.push(elemProxy)
 
@@ -484,18 +492,14 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
       },
       newProps,
       undefined,
-      parentState
+      parentState,
+      true
     )
   }
 
   private preHandlerProps(
     props: GroupItemProps
-  ): {
-    isTemplate?: boolean
-    tagName?: string
-    elemProps?: any
-    baseProps?: ElementBaseProps
-  } {
+  ): { isTemplate?: boolean, tagName?: string, elemProps?: any, baseProps?: ElementBaseProps } {
     let { '<-': inheritKeys, '->': exposeKey, skip, only, ...eProps } = props
     eProps = cloneDeep(eProps)
 
@@ -612,7 +616,8 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
     },
     props: any,
     restartor?: Restartor,
-    parentState?: any
+    parentState?: any,
+    newWps?: boolean
   ) {
     const elemProxy = await this.newElementProxy(name, props, baseProps)
 
@@ -632,9 +637,16 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
     const t = (async () => {
       let delayRetry: { t?: Promise<any>, msg?: string } = {}
       let error: any
+      let globalError: any
 
       try {
-        await elemProxy.exec(parentState)
+        if (newWps) {
+          const parentWps = this.proxy.wps?.deref()
+          elemProxy.wps = parentState && Object.keys(parentState).length
+            ? { ...parentWps, ...parentState }
+            : parentWps ? { ...parentWps } : {}
+        }
+        return await elemProxy.exec(parentState)
       } catch (err: any) {
         error = err
 
@@ -663,6 +675,7 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
             )
 
             await innerGroupWrapperProxy.exec({ error })
+            globalError = error
             error = undefined
           } catch (catchError) {
             error = catchError
@@ -690,11 +703,15 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
                 ? 'warn'
                 : failure.debug
 
+            const prevLogger = failureLogger
             failureLogger = failureLogger.clone(
               failureLogger.context,
               GetLoggerLevel(failureDebug),
               elementProxyErrorStack
             )
+            if (prevLogger !== elemProxy.logger) {
+              prevLogger.dispose()
+            }
           }
 
           const isLogError = !filterDebug || await filterDebug(error)
@@ -706,16 +723,23 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
                 : failure.debug
 
             if (failureDebug) {
+              const prevLogger = failureLogger
               failureLogger = elemProxy.logger.clone(
                 elemProxy.context,
                 GetLoggerLevel(failureDebug),
                 elemProxy.logger.errorStack
               )
+              if (prevLogger !== elemProxy.logger) {
+                prevLogger.dispose()
+              }
             }
           }
 
           if (isLogError) {
             failureLogger.debug(error?.message)?.trace(error)
+          }
+          if (failureLogger !== elemProxy.logger) {
+            failureLogger.dispose()
           }
 
           const canRestart =
@@ -736,6 +760,21 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
             }
 
             if (failure.restart.sleep) {
+              if (typeof failure.restart.sleep === 'string' && failure.restart.sleep.includes(',')) {
+                // 3s,*c,30s
+                // 3s,+1s,30s
+                const [sSleeps, sTimes = '*c', sMax] = failure.restart.sleep.split(',')
+                const max = this.proxy.$u.format.textToMs(sMax)
+                let sleepIs = this.proxy.$u.format.textToMs(sSleeps)
+                if (sTimes[0] === '+') {
+                  const addTime = this.proxy.$u.format.textToMs(sTimes.substring(1))
+                  sleepIs += addTime * (failure.restart.count - 1)
+                }
+                if (max) {
+                  sleepIs = Math.min(sleepIs, max)
+                }
+                failure.restart.sleep = sleepIs
+              }
               this.logger.debug(`sleep ${failure.restart.sleep}`)
               // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
               delayRetry.t = delayRetry.t!.then(async () => { await sleep(failure.restart.sleep) }
@@ -747,18 +786,29 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
               let sequence = Group.SequenceRestartJob.get(sequenceName)
 
               if (!sequence) {
+                if (Group.SequenceRestartJob.size >= Group.MAX_SEQUENCE_CACHE) {
+                  const oldestKey = Group.SequenceRestartJob.keys().next().value
+                  if (oldestKey !== undefined) {
+                    Group.SequenceRestartJob.delete(oldestKey)
+                  }
+                }
                 sequence = new Sequence(failure.restart.sequence.sleep)
                 Group.SequenceRestartJob.set(sequenceName, sequence)
               }
               // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-              delayRetry.t = delayRetry.t!.then(async () => { await sequence!.wait(this) })
+              delayRetry.t = delayRetry.t!.then(async () => { await sequence!.wait() })
             }
           } else if (failure.retryEvent) {
             const retryEvent = failure.retryEvent
+            const globalEvent = this.proxy.globalEvent
 
             delayRetry = {
               t: new Promise(resolve => {
-                this.proxy.globalEvent.once(retryEvent, () => { resolve(true) })
+                const onRetry = () => {
+                  globalEvent.off(retryEvent, onRetry)
+                  resolve(true)
+                }
+                globalEvent.once(retryEvent, onRetry)
               }),
               msg: `Waiting retry event "${retryEvent}"`
             }
@@ -791,12 +841,13 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
               groupProxyProps
             )
 
-            await innerGroupWrapperProxy.exec({ error })
+            await innerGroupWrapperProxy.exec({ error: error ?? globalError })
           } finally {
             await innerGroupWrapperProxy?.dispose()
           }
         }
 
+        const cached = elemProxy.cached
         await elemProxy.dispose()
 
         if (delayRetry.t) {
@@ -807,7 +858,7 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
           if (baseProps.async) baseProps.async = false
           if (baseProps.detach) baseProps.detach = false
 
-          copyProps(baseProps, { cached: elemProxy.cached })
+          copyProps(baseProps, { cached })
 
           if (!restartor) {
             // eslint-disable-next-line no-unsafe-finally
@@ -821,14 +872,13 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
             props,
             restartor,
             parentState
-          )
+          ).then(rs => rs?.result)
         }
       }
     })()
 
     if (restartor) {
-      await t
-      return elemProxy
+      return { elemProxy, result: await t }
     }
 
     const supportRestart =
@@ -843,16 +893,15 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
 
     if (isDetach) {
       this.rootScene.pushToBackgroundJob(execution)
-      return elemProxy
+      return { elemProxy }
     }
 
     if (isAsync && asyncJobs) {
       asyncJobs.push(execution)
-      return elemProxy
+      return { elemProxy }
     }
 
-    await execution
-    return elemProxy
+    return { elemProxy, result: await execution }
   }
 
   private async newElement(
@@ -885,16 +934,16 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
 
     const allRuns: IncludeResult[] = await Promise.all(
       includes.map(async ({ idx, include }) => {
-        const elemProxy = await this.createAndExecuteElement(
+        const { result = [] } = await this.createAndExecuteElement(
           undefined,
           'include',
           { _curDir: this.proxy._curDir },
           include
-        )
+        ) || {}
 
         return {
           idx,
-          runs: elemProxy?.result || []
+          runs: result
         }
       })
     )
@@ -962,7 +1011,7 @@ export class InnerGroupWrapper implements Element {
     this._groupProxyProps = props.groupProxyProps
   }
 
-  async exec(parentState = {}) {
+  async exec(parentState: Record<any, any> = {}) {
     const innerGroupProxy = await this._creator.newElementProxy(
       InnerGroup,
       { owner: this._owner },
@@ -970,10 +1019,15 @@ export class InnerGroupWrapper implements Element {
     )
 
     try {
-      innerGroupProxy.wps = {
-        ...this.proxy.wps?.deref(),
-        ...parentState
-      }
+      const parentWps = this.proxy.wps?.deref()
+      innerGroupProxy.wps = Object.keys(parentState).length
+        ? { ...parentWps, ...parentState }
+        : parentWps ? { ...parentWps } : {}
+
+      // Object.defineProperty(innerGroupProxy, 'wps', {})
+      // Object.keys(parentState).forEach(key => {
+      //   innerGroupProxy.wps.deref()[key] = parentState[key]
+      // })
 
       return await innerGroupProxy.exec(parentState)
     } finally {
@@ -994,6 +1048,10 @@ export class InnerGroup<
     return this._owner
   }
 
+  // get wps() {
+  //   return this.proxy.wps
+  // }
+
   constructor(baseProps?: GP & { owner: Element }) {
     assert(baseProps?.owner, 'owner is required')
 
@@ -1002,4 +1060,13 @@ export class InnerGroup<
 
     this._owner = owner
   }
+}
+
+function validateProp(key: string) {
+  const code = key.charCodeAt(0)
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) // a-z
+  )
 }

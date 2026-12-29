@@ -10,7 +10,7 @@ export class YamlType {
     //   @example
     //   ```yaml
     //     - vars:
-    //         myRegex: !regex /\d+/g        # ${ $vars.myRegex } is a RegExp type
+    //         myRegex: !regex /\d+/g        # ${ $v.myRegex } is a RegExp type
     //   ```
     // */
     // new Type('!regex', {

@@ -24,6 +24,8 @@ describe('debounce', () => {
     d(1)
     d(2)
 
+    await sleep(80)
+
     expect(fn).toBeCalledTimes(1)
     expect(fn).toBeCalledWith(1)
   })
@@ -34,6 +36,7 @@ describe('debounce', () => {
 
     d(1)
     d(2)
+    await sleep(20)
 
     expect(fn).toBeCalledTimes(1)
 
@@ -95,6 +98,7 @@ describe('debounce', () => {
     await sleep(20)
 
     d.flush()
+    await sleep(20)
 
     expect(fn).toBeCalledTimes(1)
     expect(fn).toBeCalledWith(1)
@@ -113,8 +117,6 @@ describe('debounce', () => {
 
   test('should throw if both leading and trailing are false', () => {
     const fn = jest.fn()
-    const d = debounce(fn, 50, { leading: false, trailing: false })
-
-    expect(() => d(1)).toThrow()
+    expect(() => debounce(fn, 50, { leading: false, trailing: false })).toThrow()
   })
 })

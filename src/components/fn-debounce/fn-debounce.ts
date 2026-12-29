@@ -32,6 +32,8 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
     # touch if debounce is existed
     - fn-debounce:                          # Touch the existed throttle with last agruments
         name: Delay to do something
+        debounceData:
+          overrideData: new debounce data
     # OR
     - fn-debounce: Delay to do something    # Touch the existed throttle with last agruments
   ```
@@ -132,12 +134,15 @@ export class FNDebounce implements Element {
     await fn.waitToDispose()
   }
 
-  touch(debounceData = this.debounceData) {
+  touch(debounceData?: any) {
     const fn = this.fn
     if (!fn) return
 
     this.logger.trace('%s: touch', this.name)
-    fn(debounceData)
+    if (debounceData !== undefined) {
+      this.debounceData = debounceData
+    }
+    fn(this.debounceData)
   }
 
   cancel() {
@@ -148,12 +153,16 @@ export class FNDebounce implements Element {
     fn.cancel()
   }
 
-  flush() {
+  flush(minWait?: number | number) {
     const fn = this.fn
     if (!fn) return
 
     this.logger.trace('%s: flush', this.name)
-    fn.flush()
+    const minWaitNumber =
+      typeof minWait === 'string'
+        ? formatTextToMs(minWait)
+        : minWait
+    fn.flush(minWaitNumber)
   }
 
   remove() {

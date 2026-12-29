@@ -23,7 +23,7 @@ test('delete a fn-throttle', async () => {
   }, {
     runs: [
       {
-        js: '$vars.id++'
+        js: '$v.id++'
       }
     ]
   })

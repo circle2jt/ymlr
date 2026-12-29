@@ -2,7 +2,6 @@ export interface DebounceSettings {
   leading?: boolean
   trailing?: boolean
   maxWait?: number
-  minWait?: number
 }
 
 export interface DebouncedFunc {
@@ -11,7 +10,7 @@ export interface DebouncedFunc {
   readonly data: any
 
   cancel: () => void
-  flush: () => void
+  flush: (minWait?: number) => void
   waitToDispose: () => Promise<true>
   dispose: () => void
   onDone?: () => any
@@ -35,12 +34,12 @@ export function debounce(
   fn.dispose = db.dispose.bind(db)
   fn.waitToDispose = db.waitToDispose.bind(db)
 
-  if (opts.autoDispose) {
-    db.afterDone = async () => {
-      if (!db.doneIt) return
-      try {
-        await fn.onDone?.()
-      } finally {
+  db.afterDone = async () => {
+    if (!db.doneIt) return
+    try {
+      await fn.onDone?.()
+    } finally {
+      if (opts.autoDispose) {
         db.dispose()
       }
     }
@@ -54,18 +53,18 @@ export class Debounce {
 
   private tm?: ReturnType<typeof setTimeout>
   private tmMaxWait?: ReturnType<typeof setTimeout>
-  private tmMinWait?: ReturnType<typeof setTimeout>
 
   private pendingArgs?: any[]
 
   private disposed = false
 
   private active: Promise<void> = Promise.resolve()
+  private lastExecuteTime?: number
 
   private readonly disposePromise: Promise<true>
   private resolveDispose!: (value: true) => void
 
-  private readonly opts: Required<Pick<DebounceSettings, 'leading' | 'trailing'>> & Pick<DebounceSettings, 'maxWait' | 'minWait'>
+  private readonly opts: Required<Pick<DebounceSettings, 'leading' | 'trailing'>> & Pick<DebounceSettings, 'maxWait'>
 
   data?: any[]
   isRunning = false
@@ -78,8 +77,7 @@ export class Debounce {
     this.opts = {
       leading: opts.leading ?? false,
       trailing: opts.trailing ?? true,
-      maxWait: opts.maxWait,
-      minWait: opts.minWait,
+      maxWait: opts.maxWait
     }
 
     if (!this.opts.leading && !this.opts.trailing) {
@@ -94,11 +92,11 @@ export class Debounce {
   exec(...args: any[]): this {
     if (this.disposed) return this
 
-    this.doneIt = false
     this.data = args
 
     if (!this.isRunning) {
       this.isRunning = true
+      this.doneIt = false
 
       if (this.opts.leading) {
         this.invoke(args)
@@ -124,17 +122,6 @@ export class Debounce {
       this.tm = undefined
       void this.finish()
     }, this.wait)
-  }
-
-  private startMinWait() {
-    if (!this.opts.trailing || !this.opts.minWait) return true
-    if (this.tmMinWait) return false
-
-    this.tmMinWait = setTimeout(() => {
-      this.tmMinWait = undefined
-    }, this.opts.minWait)
-
-    return true
   }
 
   private startMaxWait() {
@@ -167,11 +154,11 @@ export class Debounce {
       .then(async () => {
         if (this.disposed) return
 
-        if (!this.startMinWait()) return
-
-        this.doneIt = true
+        this.lastExecuteTime = Date.now()
         await this.cb(...args)
-      }).catch((err) => {
+        this.doneIt = true
+      })
+      .catch((err) => {
         this.onError(err)
       })
   }
@@ -183,9 +170,6 @@ export class Debounce {
 
     clearTimeout(this.tmMaxWait)
     this.tmMaxWait = undefined
-
-    clearTimeout(this.tmMinWait)
-    this.tmMinWait = undefined
 
     const args = this.pendingArgs
     this.pendingArgs = undefined
@@ -202,6 +186,10 @@ export class Debounce {
       await this.afterDone()
     } catch (err) {
       this.onError(err)
+    } finally {
+      if (!this.disposed) {
+        this.doneIt = false
+      }
     }
   }
 
@@ -214,26 +202,26 @@ export class Debounce {
 
     clearTimeout(this.tm)
     clearTimeout(this.tmMaxWait)
-    clearTimeout(this.tmMinWait)
 
     this.tm = undefined
     this.tmMaxWait = undefined
-    this.tmMinWait = undefined
 
     this.pendingArgs = undefined
     this.isRunning = false
+    this.doneIt = false
   }
 
-  flush() {
+  flush(minWait?: number) {
     if (!this.isRunning || this.disposed) return
+    if (minWait && this.lastExecuteTime && Date.now() - this.lastExecuteTime <= minWait) {
+      return
+    }
 
     clearTimeout(this.tm)
     clearTimeout(this.tmMaxWait)
-    clearTimeout(this.tmMinWait)
 
     this.tm = undefined
     this.tmMaxWait = undefined
-    this.tmMinWait = undefined
 
     void this.finish()
   }
@@ -247,15 +235,15 @@ export class Debounce {
 
     clearTimeout(this.tm)
     clearTimeout(this.tmMaxWait)
-    clearTimeout(this.tmMinWait)
 
     this.tm = undefined
     this.tmMaxWait = undefined
-    this.tmMinWait = undefined
 
     this.pendingArgs = undefined
     this.isRunning = false
+    this.doneIt = false
     this.data = undefined
+    this.lastExecuteTime = undefined
 
     this.resolveDispose(true)
   }

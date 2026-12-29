@@ -11,9 +11,9 @@ import { type Element } from '../element.interface'
       y: 0
     runs:
       - vars:
-          result: ${ $vars.x + $vars.y }
+          result: ${ $v.x + $v.y }
 
-      - scene'returns: ${ $vars.result }
+      - scene'returns: ${ $v.result }
   ```
   Main scene `index.yaml`
   ```yaml
@@ -25,7 +25,7 @@ import { type Element } from '../element.interface'
           y: 20
       vars: sumOfXY
 
-    - echo: ${ $vars.sumOfXY }    # => 30
+    - echo: ${ $v.sumOfXY }    # => 30
   ```
 */
 export class Returns implements Element {
@@ -41,6 +41,7 @@ export class Returns implements Element {
     this.result = await this.proxy.scene.getVars(this.props, this.proxy)
     this.logger.trace('[%s] \t%j', this.proxy.tag, this.result)
     this.proxy.scene.proxy.result = this
+    return this.result
   }
 
   dispose() { }

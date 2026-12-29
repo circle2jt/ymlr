@@ -24,7 +24,7 @@ test('fn-debounce should be run correctly', async () => {
     }, {
       runs: [
         {
-          js: '$vars.i++'
+          js: '$v.i++'
         }
       ]
     })
@@ -54,10 +54,10 @@ test('fn-debounce recall', async () => {
   }, {
     runs: [
       {
-        js: '$vars.end = Date.now() - $vars.begin'
+        js: '$v.end = Date.now() - $v.begin'
       },
       {
-        js: '$vars.i++'
+        js: '$v.i++'
       }
     ]
   })

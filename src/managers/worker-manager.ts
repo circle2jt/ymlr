@@ -32,7 +32,8 @@ export class WorkerManager {
         await wk.exec()
       } finally {
         await wk.dispose()
-        this.workers.splice(this.workers.indexOf(wk), 1)
+        const idx = this.workers.indexOf(wk)
+        if (idx !== -1) this.workers.splice(idx, 1)
       }
     }))
   }
@@ -42,7 +43,8 @@ export class WorkerManager {
     const wks = Array.from(this.workers)
     await Promise.all(wks.map(async wk => {
       await wk.dispose()
-      this.workers.splice(this.workers.indexOf(wk), 1)
+      const idx = this.workers.indexOf(wk)
+      if (idx !== -1) this.workers.splice(idx, 1)
     }))
   }
 

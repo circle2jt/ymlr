@@ -6,11 +6,13 @@ export class Restartor {
   constructor(public name: string) { }
 
   async exec() {
+    let result: any
     while (!this.isStop && this.t) {
-      await this.t
+      result = await this.t
       this.t = this.next
       this.next = undefined
     }
+    return result
   }
 
   async stop() {

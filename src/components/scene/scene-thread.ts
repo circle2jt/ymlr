@@ -20,7 +20,7 @@ import { type SceneThreadProps } from './scene-thread.props'
                                           # - Global variables is always passed into this scene
           foo: scene bar                  # First is lowercase is vars which is used in scenes
           Foo: Global bar                 # First is uppercase is global vars which is used in the program
-          localVars: ${ $vars.parentVar } # This will get value of "$vars.parentVar" in the parent then pass it into "$vars.localVars" which is used in this scene
+          localVars: ${ $v.parentVar } # This will get value of "$v.parentVar" in the parent then pass it into "$v.localVars" which is used in this scene
   ```
 
   Send data via global event between threads and each others. (Includes main thread)
@@ -53,8 +53,8 @@ import { type SceneThreadProps } from './scene-thread.props'
         ~event'on:
           name: ${ $c.FROM_GLOBAL_EVENT }
         runs:
-          - name: Received data from thread ID ${ $ws().eventOpt.fromID }
-            echo: ${ $ws().eventData }
+          - name: Received data from thread ID ${ $r.ws().eventOpt.fromID }
+            echo: ${ $r.ws().eventData }
 
       - name: Emit data to childs threads
         ~event'emit:
@@ -71,14 +71,14 @@ import { type SceneThreadProps } from './scene-thread.props'
       - event'on:
           name: ${ $c.FROM_GLOBAL_EVENT }
         runs:
-          - name: Thread ${ $vars.name } is received data from thread ID ${ $ws().eventOpt.fromID }
-            echo: ${ $ws().eventData }
+          - name: Thread ${ $v.name } is received data from thread ID ${ $r.ws().eventOpt.fromID }
+            echo: ${ $r.ws().eventData }
 
-          - name: Thead ${ $vars.name } sent data to global event
+          - name: Thead ${ $v.name } sent data to global event
             event'emit:
               name: ${ $c.TO_GLOBAL_EVENT }
               data:
-                name: this is data from thread ${ $vars.name }
+                name: this is data from thread ${ $v.name }
               # opts:
               #  toIDs: ['thread1']             # Specific the thread ID to send. Default it send to all
           - sleep: 2s

@@ -32,11 +32,12 @@ import { YamlType } from './yaml-type'
           NODE_ENV: production
           # Or
           - NODE_ENV=production
+          - SERVER_NAME=                  # It's should be override by process.env
         vars:                             # They will only overrides vars in the parents to this scene
                                           # - Global variables is always passed into this scene
           foo: scene bar                  # First is lowercase is vars which is used in scenes
           Foo: Global bar                 # First is uppercase is global vars which is used in the program
-          localVars: ${ $vars.parentVar } # This will get value of "$vars.parentVar" in the parent then pass it into "$vars.localVars" which is used in this scene
+          localVars: ${ $v.parentVar } # This will get value of "$v.parentVar" in the parent then pass it into "$v.localVars" which is used in this scene
         envFiles:                         # Load env variable from files (string | string[])
           - .env
           - .env.dev
@@ -226,15 +227,13 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
   }
 
   async getVars(str: any, ctx?: ElementProxy<Element> | any, others: any = {}) {
+    const $r = ctx?.contextExpose?.()
     return await getVars(str, ctx, {
       ...others,
-      ...ctx?.contextExpose,
-
-      $vars: this.localVars,
-      $utils: this.rootScene.globalUtils,
-      $const: Constants,
-      $env: process.env,
-
+      $r,
+      $ws: $r?.ws,
+      $lv: $r?.lv,
+      $lk: $r?.lk,
       $v: this.localVars,
       $u: this.rootScene.globalUtils,
       $c: Constants,
@@ -243,14 +242,12 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
   }
 
   async setVars(varObj: any, vl: any, ctx?: any) {
+    const $r = ctx?.contextExpose?.()
     return await setVars(varObj, vl, ctx, {
-      ...ctx?.contextExpose,
-
-      $vars: this.localVars,
-      $utils: this.rootScene.globalUtils,
-      $const: Constants,
-      $env: process.env,
-
+      $r,
+      $ws: $r?.ws,
+      $lv: $r?.lv,
+      $lk: $r?.lk,
       $v: this.localVars,
       $u: this.rootScene.globalUtils,
       $c: Constants,
@@ -479,7 +476,14 @@ function replace3Dots(runs: any[], placeholder?: Record<string, any>) {
       }
       continue
     }
-    if (!run.runs?.length) continue
+    if (!run.runs?.length) {
+      if (!run['~runs']?.length) {
+        continue
+      }
+      run.async = true
+      run.runs = run['~runs']
+      run['~runs'] = undefined
+    }
     replace3Dots(run.runs, placeholder)
   }
   cleanKeys.forEach(key => {

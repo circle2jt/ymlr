@@ -24,11 +24,13 @@ test('fn-throttle should be run correctly', async () => {
     }, {
       runs: [
         {
-          js: '$vars.i++'
+          js: '$v.i++'
         }
       ]
     })
     elems.push(fnThrottle)
+    void fnThrottle.exec()
+    await sleep(50)
     void fnThrottle.exec()
     if (i > 1) {
       await sleep(550)
@@ -55,7 +57,7 @@ test('fn-throttle recall', async () => {
   }, {
     runs: [
       {
-        js: '$vars.i++'
+        js: '$v.i++'
       }
     ]
   })

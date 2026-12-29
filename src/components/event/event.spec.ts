@@ -13,7 +13,7 @@ test('emit/on data via global event', async () => {
     runs: [
       {
         vars: {
-          myEventData: '${ $ws().eventData }'
+          myEventData: '${ $r.ws().eventData }'
         }
       }, {
         stop: null

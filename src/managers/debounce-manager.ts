@@ -21,8 +21,8 @@ export class DebounceManager extends Map<string, FNDebounce> {
     this.get(name)?.cancel()
   }
 
-  flush(name: string) {
-    this.get(name)?.flush()
+  flush(name: string, minWait?: number) {
+    this.get(name)?.flush(minWait)
   }
 
   remove(name: string) {

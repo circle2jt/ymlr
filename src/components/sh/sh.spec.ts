@@ -42,7 +42,7 @@ test('should be executed', async () => {
 
 test('should get expression value from global vars', async () => {
   Testing.vars.txt = 'hello world'
-  sh = await Testing.createElementProxy(Sh, 'echo "${$vars.txt}"', {
+  sh = await Testing.createElementProxy(Sh, 'echo "${$v.txt}"', {
     vars: 'log'
   })
   const msg = await sh.exec()
@@ -52,7 +52,7 @@ test('should get expression value from global vars', async () => {
 
 test('should not trace logs when not set vars', async () => {
   Testing.vars.txt = 'hello world'
-  sh = await Testing.createElementProxy(Sh, 'echo "${$vars.txt}"')
+  sh = await Testing.createElementProxy(Sh, 'echo "${$v.txt}"')
   const msg = await sh.exec()
   expect(msg).toBeUndefined()
 })

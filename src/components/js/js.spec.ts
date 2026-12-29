@@ -24,21 +24,21 @@ test('should be executed', async () => {
 
 test('should get value directly from global vars', async () => {
   Testing.vars.txt = 'hello world'
-  js = await Testing.createElementProxy(Js, 'this.logger.info(\'Test here\'); return $vars.txt')
+  js = await Testing.createElementProxy(Js, 'this.logger.info(\'Test here\'); return $v.txt')
   const msg = await js.exec()
   expect(msg).toBe(Testing.vars.txt)
 })
 
 test('should not get expression value from global vars', async () => {
   Testing.vars.txt = 'hello world'
-  js = await Testing.createElementProxy(Js, 'return "${$vars.txt}"')
+  js = await Testing.createElementProxy(Js, 'return "${$v.txt}"')
   const msg = await js.exec()
-  expect(msg).toBe('${$vars.txt}')
+  expect(msg).toBe('${$v.txt}')
 })
 
 test('should run from external file', async () => {
   const tmpFile = new FileTemp('.js')
-  tmpFile.create('this.logger.info(\'Test here\'); return $vars.txt')
+  tmpFile.create('this.logger.info(\'Test here\'); return $v.txt')
   try {
     Testing.vars.txt = 'hello world'
     js = await Testing.createElementProxy(Js, { path: tmpFile.file })

@@ -11,7 +11,7 @@ tmp.create(`
 vars:
   name: local name
 runs:
-  - scene'returns: Name is \${$vars.name}
+  - scene'returns: Name is \${$v.name}
 `)
 
 beforeEach(async () => {
@@ -32,7 +32,7 @@ runs:
   - scene:
       path: ${tmp.file}
       vars:
-        name: \${$vars.name}
+        name: \${$v.name}
     vars: sceneResult
 `
   })

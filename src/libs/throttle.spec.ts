@@ -4,13 +4,12 @@ import { sleep } from './time'
 describe('throttle', () => {
   test('trailing only: should call after wait', async () => {
     const fn = jest.fn()
-    const t = throttle(fn, 50, { trailing: true })
+    const t = throttle(fn, 50, { trailing: true, autoDispose: true })
 
     t(1)
     t(2)
 
     expect(fn).not.toBeCalled()
-
     await sleep(80)
 
     expect(fn).toBeCalledTimes(1)
@@ -24,6 +23,8 @@ describe('throttle', () => {
     t(1)
     t(2)
     t(3)
+
+    await sleep(60)
 
     expect(fn).toBeCalledTimes(1)
     expect(fn).toBeCalledWith(1)
@@ -41,6 +42,8 @@ describe('throttle', () => {
     t(1)
     t(2)
     t(3)
+
+    await sleep(20)
 
     // leading
     expect(fn).toBeCalledTimes(1)
@@ -84,9 +87,10 @@ describe('throttle', () => {
     const t = throttle(fn, 100, { trailing: true })
 
     t(1)
-    await sleep(20)
+    await sleep(60)
 
-    t.flush()
+    await t.flush()
+    await sleep(60)
 
     expect(fn).toBeCalledTimes(1)
     expect(fn).toBeCalledWith(1)
@@ -94,7 +98,7 @@ describe('throttle', () => {
 
   test('waitToDispose should resolve after autoDispose', async () => {
     const fn = jest.fn()
-    const t = throttle(fn, 50, { trailing: true })
+    const t = throttle(fn, 50, { trailing: true, autoDispose: true })
 
     t(1)
 
@@ -105,9 +109,7 @@ describe('throttle', () => {
 
   test('should throw if both leading and trailing are false', () => {
     const fn = jest.fn()
-    const t = throttle(fn, 50, { leading: false, trailing: false })
-
-    expect(() => t(1)).toThrow()
+    expect(() => throttle(fn, 50, { leading: false, trailing: false })).toThrow()
   })
 
   test('should use latest arguments', async () => {
@@ -133,6 +135,7 @@ describe('throttle', () => {
     t(1)
     await sleep(60)
     t(2)
+    await sleep(60)
 
     expect(fn).toBeCalledTimes(2)
     expect(fn).toHaveBeenLastCalledWith(2)

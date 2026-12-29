@@ -20,11 +20,11 @@ export class UtilityFunctionManager {
 
   [key: string]: any
 
-  get uuid() {
+  get uuid(): string {
     return require('crypto').randomUUID()
   }
 
-  /** |**  $utils.globalEvent
+  /** |**  $u.globalEvent
     Reference global event in application
     @position bottom
     @tag Utility function
@@ -43,84 +43,84 @@ export class UtilityFunctionManager {
     return GlobalEvent
   }
 
-  /** |**  $utils.url
+  /** |**  $u.url
     URL encode/decode a string
     @position bottom
     @tag Utility function
     @example
     ```yaml
-      - echo: ${ $utils.url.encode('hello world') }
+      - echo: ${ $u.url.encode('hello world') }
 
-      - echo: ${ $utils.url.decode('$ENCODED_STRING') }
+      - echo: ${ $u.url.decode('$ENCODED_STRING') }
     ```
   */
   get url(): Url {
     return new Url()
   }
 
-  /** |**  $utils.base64
+  /** |**  $u.base64
     Base64 encrypt/decrypt a string
     @position bottom
     @tag Utility function
     @example
     ```yaml
-      - echo: ${ $utils.base64.encode('hello world') }
+      - echo: ${ $u.base64.encode('hello world') }
 
-      - echo: ${ $utils.base64.decrypt('$ENCODED_STRING') }
+      - echo: ${ $u.base64.decrypt('$ENCODED_STRING') }
     ```
   */
   get base64(): Base64 {
     return new Base64()
   }
 
-  /** |**  $utils.md5
+  /** |**  $u.md5
     Encrypt a string to md5
     @position bottom
     @tag Utility function
     @example
     ```yaml
-      - echo: ${ $utils.md5.encrypt('hello world') }
+      - echo: ${ $u.md5.encrypt('hello world') }
     ```
   */
   get md5(): MD5 {
     return new MD5()
   }
 
-  /** |**  $utils.aes
+  /** |**  $u.aes
     AES encrypt/decrypt a string
     @position bottom
     @tag Utility function
     @example
     ```yaml
-      - echo: ${ $utils.aes.encrypt('hello world') }
+      - echo: ${ $u.aes.encrypt('hello world') }
 
-      - echo: ${ $utils.aes.decrypt('$ENCRYPTED_STRING') }
+      - echo: ${ $u.aes.decrypt('$ENCRYPTED_STRING') }
     ```
   */
   get aes(): AES {
     return new AES()
   }
 
-  /** |**  $utils.format
+  /** |**  $u.format
     Formater
     @position bottom
     @tag Utility function
     @example
     ```yaml
-    - echo: ${ $utils.format.fileName('a@(*&#à.jpg', ' ') }                             # => a a.jpg
+    - echo: ${ $u.format.fileName('a@(*&#à.jpg', ' ') }                             # => a a.jpg
 
-    - echo: ${ $utils.format.number(1000000) }                                          # => 1,000,000
+    - echo: ${ $u.format.number(1000000) }                                          # => 1,000,000
 
-    - echo: ${ $utils.format.number(1000000, {locale:'vi-VN'}) }                        # => 1.000.000
+    - echo: ${ $u.format.number(1000000, {locale:'vi-VN'}) }                        # => 1.000.000
 
-    - echo: ${ $utils.format.fixLengthNumber(1, 2) }                                    # => 001
-    - echo: ${ $utils.format.fixLengthNumber(10, 2) }                                   # => 010
+    - echo: ${ $u.format.fixLengthNumber(1, 2) }                                    # => 001
+    - echo: ${ $u.format.fixLengthNumber(10, 2) }                                   # => 010
 
-    - echo: ${ $utils.format.textToMs('1d 1h 1m 1s 100') }                        # => 90061100
+    - echo: ${ $u.format.textToMs('1d 1h 1m 1s 100') }                        # => 90061100
 
-    - echo: ${ $utils.format.date(new Date(), 'DD/MM/YYYY hh:mm:ss.ms') }     # => 01/12/2023 23:59:59.0
+    - echo: ${ $u.format.date(new Date(), 'DD/MM/YYYY hh:mm:ss.ms') }     # => 01/12/2023 23:59:59.0
 
-    - echo: ${ $utils.format.yaml({name: 'yaml title'})}                                # => name: yaml title
+    - echo: ${ $u.format.yaml({name: 'yaml title'})}                                # => name: yaml title
     ```
   */
   format = {
@@ -150,17 +150,17 @@ export class UtilityFunctionManager {
     }
   }
 
-  /** |**  $utils.parse
+  /** |**  $u.parse
     Parser
     @position bottom
     @tag Utility function
     @example
     ```yaml
     - name: parse string to yaml content text
-      echo: ${ $utils.parse.yaml('title: "yaml title"') }       # => { "title": "yaml title" }
+      echo: ${ $u.parse.yaml('title: "yaml title"') }       # => { "title": "yaml title" }
 
     - name: parse string to Date object
-      echo: ${ $utils.parse.date('2024/11/06 23:11:00.000', 'YYYY/MM/DD hh:mm:ss.ms') }
+      echo: ${ $u.parse.date('2024/11/06 23:11:00.000', 'YYYY/MM/DD hh:mm:ss.ms') }
   */
   parse = {
     yaml(content?: string) {
@@ -173,7 +173,7 @@ export class UtilityFunctionManager {
     }
   }
 
-  /** |**  $utils.sleep
+  /** |**  $u.sleep
     Sleep before do the next
     @position bottom
     @tag Utility function
@@ -181,12 +181,12 @@ export class UtilityFunctionManager {
     ```yaml
     - js: |
         this.logger.info('Sleep 5s')
-        await $utils.sleep('5s')
+        await $u.sleep('5s')
         this.logger.info('Do it')
   */
   sleep = sleep
 
-  /** |**  $utils.debounceManager
+  /** |**  $u.debounceManager
     Return using map debounce function via fn-debounce
     @position bottom
     @tag Utility function
@@ -198,15 +198,15 @@ export class UtilityFunctionManager {
       runs:
         - echo: Hello
     - js: |
-        const count = $utils.debounceManager.size()
-        const hasDebounce = $utils.debounceManager.has('testDebounce')
-        $utils.debounceManager.get('testDebounce').flush()
+        const count = $u.debounceManager.size()
+        const hasDebounce = $u.debounceManager.has('testDebounce')
+        $u.debounceManager.get('testDebounce').flush()
   */
   get debounceManager() {
     return DebounceManager.Instance
   }
 
-  /** |**  $utils.throttleManager
+  /** |**  $u.throttleManager
     Return using map throttle function via fn-throttle
     @position bottom
     @tag Utility function
@@ -218,23 +218,23 @@ export class UtilityFunctionManager {
       runs:
         - echo: Hello
     - js: |
-        const count = $utils.throttleManager.size()
-        const hasThrottle = $utils.throttleManager.has('testThrottle')
-        $utils.throttleManager.get('testThrottle').flush()
+        const count = $u.throttleManager.size()
+        const hasThrottle = $u.throttleManager.has('testThrottle')
+        $u.throttleManager.get('testThrottle').flush()
   */
   get throttleManager() {
     return ThrottleManager.Instance
   }
 
-  /** |**  $utils.styles
+  /** |**  $u.styles
     Return [chalk](https://www.npmjs.com/package/chalk) which decorate text style (color, italic, bold, bgColor....)
     @position bottom
     @tag Utility function
     @example
     ```yaml
     - js: |
-        this.logger.debug($utils.styles.red('Red text'))
-        this.logger.debug($utils.styles.blue.italic('Blue and italic text'))
+        this.logger.debug($u.styles.red('Red text'))
+        this.logger.debug($u.styles.blue.italic('Blue and italic text'))
   */
   get styles() {
     return chalk

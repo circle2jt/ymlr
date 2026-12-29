@@ -30,7 +30,8 @@ Root scene file includes all of steps to run
   env:                              # Set value to environment variable (process.env)
     DEBUG: all
     NODE_ENV: production
-    env: dev                        # It overrides to $vars.env
+    env: dev                        # It overrides to $v.env
+    SERVER_NAME:                    # Auto load from process.env
     # - NODE_ENV=production
   envFiles:                         # Load env variable from files (string | string[])
     - .env
@@ -49,7 +50,7 @@ Root scene file includes all of steps to run
 */
 
 // const TAG_REGEX = /^[a-zA-Z0-9]/
-export const QUICK_TAG_REGEX = /^([a-zA-Z0-9].*)/
+// export const QUICK_TAG_REGEX = /^([a-zA-Z0-9].*)/
 export class RootScene extends Scene {
   override readonly isRootScene = true
   override readonly isScene = true
@@ -59,15 +60,20 @@ export class RootScene extends Scene {
     return this._workerManager || (this._workerManager = new WorkerManager(this.logger.clone('worker-manager')))
   }
 
-  readonly backgroundJobs = new Array<Promise<any>>()
+  readonly backgroundJobs = new Set<Promise<any>>()
   readonly tagsManager = new TagsManager(this)
   readonly globalUtils = UtilityFunctionManager.Instance
-  readonly onAppExit = new Array<AppEvent>()
+  readonly onAppExit = new Set<AppEvent>()
   readonly runDir = process.cwd()
+
+  private resolveBgWaiter?: () => void
+  private rejectBgWaiter?: (err: unknown) => void
+  private bgError?: unknown
 
   summary?: boolean
 
   #summary?: Summary
+  #shutdownHandler?: () => void
 
   #localVars!: Record<string, any>
   override set localVars(vars: Record<string, any>) {
@@ -135,27 +141,61 @@ export class RootScene extends Scene {
   }
 
   pushToBackgroundJob(task: Promise<any>) {
-    this.backgroundJobs.push(task)
+    const tracked = Promise.resolve(task)
+      .catch((err) => {
+        if (this.bgError === undefined) {
+          this.bgError = err
+        }
+      })
+      .finally(() => {
+        this.backgroundJobs.delete(tracked)
+        if (this.backgroundJobs.size === 0) {
+          const resolve = this.resolveBgWaiter
+          const reject = this.rejectBgWaiter
+          const error = this.bgError
+          this.resolveBgWaiter = undefined
+          this.rejectBgWaiter = undefined
+          this.bgError = undefined
+          if (error !== undefined) {
+            reject?.(error)
+          } else {
+            resolve?.()
+          }
+        }
+      })
+    this.backgroundJobs.add(tracked)
+  }
+
+  private async waitForBackgroundJobs() {
+    if (this.backgroundJobs.size === 0) {
+      if (this.bgError !== undefined) {
+        const error = this.bgError
+        this.bgError = undefined
+        throw error instanceof Error ? error : new Error(String(error))
+      }
+      return
+    }
+    await new Promise<void>((resolve, reject) => {
+      this.resolveBgWaiter = resolve
+      this.rejectBgWaiter = reject
+    })
   }
 
   override async exec() {
+    this.handleShutdown()
     const rs = await super.exec()
 
-    // eslint-disable-next-line no-async-promise-executor,@typescript-eslint/no-misused-promises
-    await new Promise(async (resolve, reject) => {
+    if (this._workerManager) {
+      this.pushToBackgroundJob(this._workerManager.exec())
+    }
+    if (this.backgroundJobs.size > 0 || this.bgError !== undefined) {
       const tm = setInterval(noop, 24 * 60 * 60 * 1000)
       try {
-        while (this.backgroundJobs.length) {
-          await this.backgroundJobs.shift()
-        }
-        await this._workerManager?.exec()
-        resolve(undefined)
-      } catch (err) {
-        reject(err)
+        await this.waitForBackgroundJobs()
       } finally {
         clearInterval(tm)
       }
-    })
+    }
     return rs
   }
 
@@ -165,9 +205,19 @@ export class RootScene extends Scene {
     ]
     try {
       if (this._workerManager) proms.push(this._workerManager.dispose())
-      if (this.onAppExit.length) proms.push(...this.onAppExit.map((elem: AppEvent) => elem.onAppExit()))
+      if (this.onAppExit.size) {
+        for (const elem of this.onAppExit) {
+          proms.push(elem.onAppExit())
+        }
+        this.onAppExit.clear()
+      }
       await Promise.all(proms)
     } finally {
+      this.backgroundJobs.clear()
+      this.resolveBgWaiter = undefined
+      this.rejectBgWaiter = undefined
+      this.bgError = undefined
+      this.removeShutdownHandlers()
       GlobalEvent.removeAllListeners()
     }
     await this.#summary?.print()
@@ -175,27 +225,49 @@ export class RootScene extends Scene {
 
   getTagName(props: any) {
     let tagName: string | undefined
+    const keys = Object.keys(props)
     if (ENVGlobal.IS_PROD) {
-      tagName = Object.keys(props)
-        .find(key => !ElementBaseKeys.has(key) && props[key] !== undefined && QUICK_TAG_REGEX.test(key))
-    } else {
-      Object.keys(props)
-        .filter(key => !ElementBaseKeys.has(key) && props[key] !== undefined && QUICK_TAG_REGEX.test(key))
-        .forEach(key => {
-          if (tagName) {
-            throw new Error(`Could not declare multiple tags "${tagName}"`)
-          }
-          tagName = key
-        })
+      return keys.find(key => !ElementBaseKeys.has(key) && props[key] !== undefined && checkTagName(key))
+    }
+    for (const key of keys) {
+      if (!ElementBaseKeys.has(key) && props[key] !== undefined && checkTagName(key)) {
+        if (tagName) {
+          throw new Error(`Could not declare multiple tags "${tagName}"`)
+        }
+        tagName = key
+      }
     }
     return tagName
   }
 
-  // private handleShutdown() {
-  //   new Array('SIGINT', 'SIGTERM', 'SIGQUIT')
-  //     .forEach(signal => process.once(signal, async () => {
-  //       await this.dispose()
-  //       process.exit(0)
-  //     }))
-  // }
+  private handleShutdown() {
+    this.removeShutdownHandlers()
+    const handler = () => {
+      void this.dispose().finally(() => {
+        process.exit(0)
+      })
+    }
+    this.#shutdownHandler = handler
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGQUIT']) {
+      process.once(signal, handler)
+    }
+  }
+
+  private removeShutdownHandlers() {
+    const handler = this.#shutdownHandler
+    if (!handler) return
+    this.#shutdownHandler = undefined
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGQUIT']) {
+      process.removeListener(signal, handler)
+    }
+  }
+}
+
+function checkTagName(name: string) {
+  const code = name.charCodeAt(0)
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) // a-z
+  )
 }

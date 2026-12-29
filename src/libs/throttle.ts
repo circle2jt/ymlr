@@ -1,141 +1,231 @@
-import EventEmitter from 'events'
+export interface ThrottleSettings {
+  leading?: boolean
+  trailing?: boolean
+}
 
-export interface ThrottleSettings { leading?: boolean, trailing?: boolean }
 export interface ThrottledFunc {
-  (...args: any): Throttle
+  (...args: any[]): Throttle
 
-  get data(): any
+  readonly data: any
 
   cancel: () => void
-  flush: () => void
+  flush: () => Promise<void>
   waitToDispose: () => Promise<true>
-  dispose: () => any
+  dispose: () => void
   onDone?: () => any
 }
 
-export function throttle(cb: (...args: any) => any, wait: number, opts: ThrottleSettings & { autoDispose?: boolean }) {
+export function throttle(
+  cb: (...args: any[]) => any,
+  wait: number,
+  opts: ThrottleSettings & { autoDispose?: boolean } = {}
+): ThrottledFunc {
   const db = new Throttle(cb, wait, opts)
-  const fn: any = db.exec.bind(db)
+
+  const fn = db.exec.bind(db) as ThrottledFunc
+
   Object.defineProperty(fn, 'data', {
-    get() {
-      return db.data
-    }
+    get: () => db.data
   })
+
   fn.cancel = db.cancel.bind(db)
   fn.flush = db.flush.bind(db)
   fn.dispose = db.dispose.bind(db)
   fn.waitToDispose = db.waitToDispose.bind(db)
-  if (opts?.autoDispose) {
-    db.afterDone = async () => {
+
+  db.afterDone = async () => {
+    if (!db.doneIt) return
+    try {
       await fn.onDone?.()
-      db.dispose()
+    } finally {
+      if (opts.autoDispose) {
+        db.dispose()
+      }
     }
   }
-  return fn as ThrottledFunc
+
+  return fn
 }
 
-export class Throttle extends EventEmitter {
-  private tm?: NodeJS.Timeout
+export class Throttle {
+  public doneIt = false
+
+  private tm?: ReturnType<typeof setTimeout>
+  private pendingArgs?: any[]
+
+  private disposed = false
+
+  private active: Promise<void> = Promise.resolve()
+  private finishing?: Promise<void>
+
+  private readonly disposePromise: Promise<true>
+  private resolveDispose!: (value: true) => void
+
   data?: any[]
-  isRunning: boolean = false
+  isRunning = false
 
-  #waitToDispose: {
-    proms?: Promise<true>
-    resolve?: any
-    reject?: any
-  } = {}
+  private readonly opts: Required<ThrottleSettings>
 
-  constructor(private readonly cb: (...args: any) => any, private readonly wait: number, private readonly opts: ThrottleSettings = { trailing: true }) {
-    super({ captureRejections: true })
-    this
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises
-      .on('exec', async () => {
-        try {
-          await this.cb(...(this.data || []))
-        } catch (err) {
-          this.emit('error', err)
-        }
-      })
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises
-      .on('done', async (isCb = true) => {
-        // console.log('done')
-        this.cancel()
-        try {
-          isCb && await this.cb(...(this.data || []))
-        } catch (err) {
-          this.emit('error', err)
-        } finally {
-          await this.afterDone()
-          this.#waitToDispose.resolve?.(true)
-        }
-      })
-      .on('error', (err) => {
-        this.#waitToDispose.reject?.(err)
-      })
-  }
+  constructor(
+    private readonly cb: (...args: any[]) => any,
+    private readonly wait: number,
+    opts: ThrottleSettings = { trailing: true }
+  ) {
+    this.opts = {
+      leading: opts.leading ?? false,
+      trailing: opts.trailing ?? true
+    }
 
-  exec(...prms: any[]) {
     if (!this.opts.leading && !this.opts.trailing) {
       throw new Error('At least one of leading or trailing must be true')
     }
 
-    this.data = prms
+    this.disposePromise = new Promise<true>((resolve) => {
+      this.resolveDispose = resolve
+    })
+  }
 
-    if (this.tm) {
-      // console.log('ignore')
-      return this
-    }
+  exec(...args: any[]): this {
+    if (this.disposed) return this
+
+    this.data = args
 
     if (!this.isRunning) {
       this.isRunning = true
+      this.doneIt = false
 
       if (this.opts.leading) {
-        // console.log('do it')
-        this.emit('exec')
-        if (!this.opts.trailing) {
-          this.tm = setTimeout(() => this.emit('done', false), this.wait)
-        }
+        this.invoke(args)
+      } else {
+        this.pendingArgs = args
       }
 
-      if (!this.#waitToDispose?.proms) {
-        this.#waitToDispose.proms = new Promise((resolve, reject) => {
-          this.#waitToDispose.resolve = resolve
-          this.#waitToDispose.reject = reject
-        })
-      }
+      this.startTimer()
+      return this
     }
 
     if (this.opts.trailing) {
-      // console.log('timeout', this.wait)
-      this.tm = setTimeout(() => this.emit('done', true), this.wait)
+      this.pendingArgs = args
     }
+
     return this
   }
 
-  cancel() {
-    if (!this.isRunning) return
-    // console.log('cancel')
+  private startTimer() {
     clearTimeout(this.tm)
-    this.isRunning = false
-    this.tm = undefined
+
+    this.tm = setTimeout(() => {
+      this.tm = undefined
+      void this.finish()
+    }, this.wait)
   }
 
-  flush() {
+  private invoke(args: any[]) {
+    this.active = this.active
+      .then(async () => {
+        if (this.disposed) return
+
+        await this.cb(...args)
+        this.doneIt = true
+      })
+      .catch((err) => {
+        this.onError(err)
+      })
+  }
+
+  private async finish() {
+    if (this.finishing) {
+      await this.finishing
+      return
+    }
+
+    if (!this.isRunning || this.disposed) return
+
+    this.finishing = (async () => {
+      this.isRunning = false
+
+      const args = this.pendingArgs
+      this.pendingArgs = undefined
+
+      if (args) {
+        this.invoke(args)
+      }
+
+      await this.active
+
+      if (this.disposed) return
+
+      // Nếu có chu kỳ mới bật lên trong lúc chờ cb, đợi chu kỳ đó xong rồi mới afterDone
+      if (this.isRunning) return
+
+      try {
+        await this.afterDone()
+      } catch (err) {
+        this.onError(err)
+      } finally {
+        if (!this.disposed && !this.isRunning) {
+          this.doneIt = false
+        }
+      }
+    })()
+
+    try {
+      await this.finishing
+    } finally {
+      this.finishing = undefined
+    }
+  }
+
+  private onError(err: unknown) {
+    console.error('Throttle error:', err)
+  }
+
+  cancel() {
+    if (this.disposed) return
+
+    clearTimeout(this.tm)
+
+    this.tm = undefined
+    this.pendingArgs = undefined
+    this.isRunning = false
+    this.doneIt = false
+  }
+
+  async flush() {
+    if (this.disposed) return
+
+    if (this.finishing) {
+      await this.finishing
+      return
+    }
+
     if (!this.isRunning) return
-    // console.log('flush')
-    this.emit('done', true)
+
+    clearTimeout(this.tm)
+    this.tm = undefined
+
+    await this.finish()
   }
 
   async afterDone() { }
 
   dispose() {
-    this.cancel()
-    this.removeAllListeners()
-    this.#waitToDispose.resolve?.(true)
-    this.#waitToDispose.proms = this.data = undefined
+    if (this.disposed) return
+
+    this.disposed = true
+
+    clearTimeout(this.tm)
+
+    this.tm = undefined
+    this.pendingArgs = undefined
+    this.isRunning = false
+    this.doneIt = false
+    this.data = undefined
+
+    this.resolveDispose(true)
   }
 
-  async waitToDispose() {
-    await this.#waitToDispose?.proms
+  async waitToDispose(): Promise<true> {
+    return await this.disposePromise
   }
 }

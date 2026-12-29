@@ -20,17 +20,18 @@ export class ConsoleLogger extends Logger {
 
   constructor(level: LoggerLevel | Level | boolean = LoggerLevel.info, context = '', errorStack: ErrorStack | undefined, parent?: Logger) {
     super(level, context, errorStack, parent)
-    this
-      .on('addIndent', (indent = 1) => {
-        this.indent.add(indent)
-      })
-      .on('removeIndent', (indent = 1) => {
-        this.indent.add(indent * -1)
-      })
 
     this.disableLogTimestamp = process.env.DISABLE_LOG_TIMESTAMP === '1'
     this.disableLogContext = process.env.DISABLE_LOG_CONTEXT === '1'
     this.appID = process.env.DISABLE_LOG_THREAD !== '1' ? App.ThreadID : undefined
+  }
+
+  override addIndent(indent = 1) {
+    this.indent.add(indent)
+  }
+
+  override removeIndent(indent = 1) {
+    this.indent.add(indent * -1)
   }
 
   override trace(msg: any, ...prms: any) {
@@ -148,7 +149,7 @@ export class ConsoleLogger extends Logger {
     // const logger = new ConsoleLogger(level || this.level.level, context || this.context, { ...this.errorStack, ...errorStack }, this)
     const logger = new ConsoleLogger(level || this.level.level, context, { ...this.errorStack, ...errorStack }, this)
     logger.contextPath = this.fullContextPath
-    logger.emit('addIndent', this.indent.indent)
+    logger.addIndent(this.indent.indent)
     return logger
   }
 }

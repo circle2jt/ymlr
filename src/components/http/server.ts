@@ -25,7 +25,7 @@ import { type IVerify } from './auth/IVerify'
             secret: 'SERVER_SECRET_TOKEN'
             secretKey: SECRET_HEADER_KEY
             onCheck: |
-              return $ws().headers[this.secretKey] === this.secret
+              return $r.ws().headers[this.secretKey] === this.secret
         // cors: {}                           # enable all cors requests
         cors:                                 # Ref: https://www.npmjs.com/package/cors#configuring-cors
           origin: '*'
@@ -45,23 +45,23 @@ import { type IVerify } from './auth/IVerify'
           maxRequestsPerSocket: 0             # The maximum number of requests socket can handle before closing keep alive connection.
           requestTimeout: 0                   # Sets the timeout value in milliseconds for receiving the entire request from the client.
       runs:                                   # Execute when a request comes
-        - echo: ${ $ws().httpRequest.path }     # Get request path
-        - echo: ${ $ws().httpRequest.method }   # Get request method
-        - echo: ${ $ws().httpRequest.headers }  # Get request headers
-        - echo: ${ $ws().httpRequest.query }    # Get request query string
-        - echo: ${ $ws().httpRequest.body }     # Get request body
-        - echo: ${ $ws().httpRequest.response } # Set response data
+        - echo: ${ $r.ws().httpRequest.path }     # Get request path
+        - echo: ${ $r.ws().httpRequest.method }   # Get request method
+        - echo: ${ $r.ws().httpRequest.headers }  # Get request headers
+        - echo: ${ $r.ws().httpRequest.query }    # Get request query string
+        - echo: ${ $r.ws().httpRequest.body }     # Get request body
+        - echo: ${ $r.ws().httpRequest.response } # Set response data
                                               # - status: 200       - http response status
                                               # - statusMessage: OK - http response status message
                                               # - headers: {}       - Set response headers
                                               # - data: {}          - Set response data
-        - echo: ${ $ws().httpRequest.req }      # Ref to req in http.IncomingMessage in nodejs
-        - echo: ${ $ws().httpRequest.res }      # Ref to res in http.ServerResponse in nodejs
-        - js: |                               # Handle response by yourself (When $ws().response is undefined)
-            $ws().httpRequest.res.status = 200
-            $ws().httpRequest.res.statusMessage = 'OK'
-            $ws().httpRequest.res.write('OK')
-            $ws().httpRequest.res.end()
+        - echo: ${ $r.ws().httpRequest.req }      # Ref to req in http.IncomingMessage in nodejs
+        - echo: ${ $r.ws().httpRequest.res }      # Ref to res in http.ServerResponse in nodejs
+        - js: |                               # Handle response by yourself (When $r.ws().response is undefined)
+            $r.ws().httpRequest.res.status = 200
+            $r.ws().httpRequest.res.statusMessage = 'OK'
+            $r.ws().httpRequest.res.write('OK')
+            $r.ws().httpRequest.res.end()
   ```
 */
 export class HttpServer implements Element {
@@ -112,10 +112,10 @@ export class HttpServer implements Element {
     //   this.authVerifier = new CustomAuth(props)
     //   this.authVerifier.verify = bindFunctionScript<IVerify['verify']>(onCheck, this.authVerifier,
     //     '$parentState',
-    //     '$vars',
-    //     '$utils',
-    //     '$const',
-    //     '$env',
+    //     '$v',
+    //     '$u',
+    //     '$c',
+    //     '$e',
     //   )
     // }
     await new Promise((resolve, reject) => {

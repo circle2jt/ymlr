@@ -9,6 +9,7 @@ import { type Element } from '../element.interface'
   ```yaml
     - fn-debounce'flush:
         name: Delay to do something                 # Debounce name to delete
+        minWait: 2s                                 # Current time must greater than last call time at least 2s then flush, other ignore
     # OR
     - fn-debounce'flush: Delay to do something      # Debounce name to delete
     # OR
@@ -21,6 +22,7 @@ export class FNDebounceFlush implements Element {
   readonly proxy!: ElementProxy<this>
 
   name?: string[]
+  minWait?: number
 
   constructor(props: any) {
     if (typeof props === 'string' || Array.isArray(props)) {
@@ -35,7 +37,7 @@ export class FNDebounceFlush implements Element {
   }
 
   exec() {
-    this.name?.forEach(name => { DebounceManager.Instance.flush(name) })
+    this.name?.forEach(name => { DebounceManager.Instance.flush(name, this.minWait) })
   }
 
   dispose() { }

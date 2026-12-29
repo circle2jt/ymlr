@@ -23,14 +23,16 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
         autoRemove: true    # Auto remove it when reached the event. Default is false
         skipError: false    # Ignore error in the running
         throttleData:       # Pass input debounceData to debounce to do async task
-          dataFromParentState: ${ $ws().channelData.name }
+          dataFromParentState: ${ $r.ws().channelData.name }
       runs:
         - name: Do this ASAP and do again when it's called more than 1 times
-          echo: ${ $ws().throttleData.dataFromParentState }
+          echo: ${ $r.ws().throttleData.dataFromParentState }
 
     # Call if throttle is existed
     - fn-throttle:                         # Touch the existed throttle with last agruments
         name: Delay to do something
+        throttleData:
+          overrideData: new throttle data
     # OR
     - fn-throttle: Delay to do something   # Touch the existed throttle with last agruments
   ```
@@ -62,17 +64,15 @@ export class FNThrottle implements Element {
   }
 
   async exec() {
-    assert(this.name?.length, 'name is required')
+    if (!this.name) this.name = `fn-throttle-${this.proxy.$u.uuid}`
 
     const manager = ThrottleManager.Instance
-
     if (manager.has(this.name)) {
       this.logger.trace('%s: reused', this.name)
       manager.touch(this.name, this.throttleData)
       return
     }
 
-    assert(this.proxy.runs, 'runs is required')
     assert(this.wait != null, 'wait is required')
 
     const wait =
@@ -127,7 +127,10 @@ export class FNThrottle implements Element {
     if (!fn) return
 
     this.logger.trace('%s: touch', this.name)
-    fn(throttleData)
+    if (throttleData !== undefined) {
+      this.throttleData = throttleData
+    }
+    fn(this.throttleData)
   }
 
   cancel() {
@@ -143,7 +146,7 @@ export class FNThrottle implements Element {
     if (!fn) return
 
     this.logger.trace('%s: flush', this.name)
-    fn.flush()
+    void fn.flush()
   }
 
   remove() {

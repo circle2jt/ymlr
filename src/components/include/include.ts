@@ -75,11 +75,14 @@ export class Include implements Element {
       this.logger.warn('"include.files" is empty')
       return []
     }
-    const uri = this.files.join('\n')
-    const cached = this.proxy.scene.localCaches.get(uri)
-    if (cached) {
-      this.logger.trace('Get include data from cached')
-      return cached
+    let uri: string | undefined
+    if (this.cached) {
+      uri = this.files.join('\n')
+      const cached = this.proxy.scene.localCaches.get(uri)
+      if (cached) {
+        this.logger.trace('Get include data from cached')
+        return cached
+      }
     }
     const validFilePattern = this.validFilePattern instanceof RegExp ? this.validFilePattern : new RegExp(this.validFilePattern)
     const validDirPattern = this.validDirPattern instanceof RegExp ? this.validDirPattern : new RegExp(this.validDirPattern)
@@ -180,15 +183,15 @@ export class Include implements Element {
         if (includes.length) {
           const allRuns: Array<{ idx: number, runs: Array<ElementProxy<Element>> }> = await Promise.all(includes
             .map(async (e: any) => {
-              const elemProxy = await this.proxy.scene.createAndExecuteElement(undefined, 'include', {
+              const { result = [] } = await this.proxy.scene.createAndExecuteElement(undefined, 'include', {
                 _curDir: e._curDir
               }, {
                 validFilePattern: this.validFilePattern,
                 validDirPattern: this.validDirPattern,
                 returnType: Array,
                 ...(Array.isArray(e.include) ? { files: e.include } : typeof e.include === 'string' ? { files: [e.include] } : e.include)
-              })
-              return { idx: e.idx, runs: elemProxy?.result || [] }
+              }) || {}
+              return { idx: e.idx, runs: result }
             })
           )
           allRuns
@@ -199,7 +202,7 @@ export class Include implements Element {
         }
       }
       const childs = this.getData(elementProxies)
-      if (this.cached) {
+      if (uri) {
         this.proxy.scene.localCaches.set(uri, childs)
       }
       return childs

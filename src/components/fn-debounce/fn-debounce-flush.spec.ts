@@ -21,7 +21,7 @@ test('flush a fn-debounce', async () => {
   }, {
     runs: [
       {
-        js: '$vars.id++'
+        js: '$v.id++'
       }
     ]
   })
