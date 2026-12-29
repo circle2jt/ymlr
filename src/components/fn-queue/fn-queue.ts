@@ -88,16 +88,16 @@ interface QueueData { queueData: any, createdAt?: number, errorCount: number }
 
 export class FNQueue implements Element {
   static readonly Caches = new Map<string, FNQueue>()
+
   readonly proxy!: ElementProxy<this>
   readonly innerRunsProxy!: ElementProxy<Group<GroupProps, GroupItemProps>>
+
   get logger() {
     return this.proxy.logger
   }
 
   overrideProxyProps() {
-    return {
-      detach: true
-    }
+    return { detach: true }
   }
 
   name!: string
@@ -107,6 +107,7 @@ export class FNQueue implements Element {
   skipError = ENVGlobal.FN_QUEUE_SKIP_ERROR
   autoRemove = false
   queueData: any
+
   queueFilter: {
     expiredJobAfter?: number
     filter?: (queueData: any) => boolean
@@ -119,19 +120,33 @@ export class FNQueue implements Element {
 
   store?: StorageInterface
 
-  private _queue = new Array<QueueData>()
+  private _queue: QueueData[] = []
   private _taskCount = 0
   private _isStoped?: boolean
   private _t?: Promise<any>
-  private _resolve?: any
+  private _resolve?: () => void
 
-  get availQueue() {
-    this._queue = this._queue.filter(data => {
-      if (!data.createdAt) return false
-      if (!this.queueFilter.expiredJobAfter) return true
-      return (Date.now() - data.createdAt <= this.queueFilter.expiredJobAfter) && this.queueFilter.filter?.(data) !== false
-    })
-    return this._queue
+  get availQueue(): QueueData[] {
+    const queue = this._queue
+    const expiredAfter = this.queueFilter.expiredJobAfter
+
+    let write = 0
+
+    for (let read = 0; read < queue.length; read++) {
+      const job = queue[read]
+
+      if (!job.createdAt) continue
+
+      if (expiredAfter) {
+        if (Date.now() - job.createdAt > expiredAfter) continue
+        if (this.queueFilter.filter?.(job) === false) continue
+      }
+
+      queue[write++] = job
+    }
+
+    queue.length = write
+    return queue
   }
 
   constructor(props: any) {
@@ -142,44 +157,58 @@ export class FNQueue implements Element {
     assert(this.name?.length, 'name is required')
 
     const existed = FNQueue.Caches.get(this.name)
-    if (!existed) {
-      FNQueue.Caches.set(this.name, this)
-      if (!this.store) {
-        if (this.db !== undefined) {
-          if (this.db === null) {
-            this.db = {
-              path: ''
-            }
-          }
-          if (!this.db.path) {
-            this.db.path = new FileTemp('-' + this.name).file
-          }
-          this.store = StoreFactory.Create<FileStorage>(this.logger, {
-            type: 'file',
-            file: this.db.path,
-            pwd: this.db.password
-          })
-        } else {
-          this.store = StoreFactory.Create<MemStorage>(this.logger)
+
+    if (existed) {
+      if (this.queueData !== undefined) {
+        existed.push(this.queueData)
+      }
+      return
+    }
+
+    FNQueue.Caches.set(this.name, this)
+
+    if (!this.store) {
+      if (this.db !== undefined) {
+        if (this.db === null) {
+          this.db = { path: '' }
         }
+
+        if (!this.db.path) {
+          this.db.path = new FileTemp('-' + this.name).file
+        }
+
+        this.store = StoreFactory.Create<FileStorage>(this.logger, {
+          type: 'file',
+          file: this.db.path,
+          pwd: this.db.password
+        })
+      } else {
+        this.store = StoreFactory.Create<MemStorage>(this.logger)
       }
-      this.load()
-      if (this.queueData !== undefined) this.push(this.queueData)
-      if (this.startup) {
-        await this.start()
-      }
-      return
     }
-    if (this.queueData === undefined) {
-      return
+
+    this.load()
+
+    if (this.queueData !== undefined) {
+      this.push(this.queueData)
     }
-    existed.push(this.queueData)
+
+    if (this.startup) {
+      await this.start()
+    }
   }
 
   push(queueData: any) {
     this.logger.debug('Add a job in queue "%s"\t%j', this.name, queueData)
-    this._queue.push({ queueData, createdAt: Date.now(), errorCount: 0 })
+
+    this._queue.push({
+      queueData,
+      createdAt: Date.now(),
+      errorCount: 0
+    })
+
     this.save()
+
     if (this._isStoped === false) {
       this.run()
     }
@@ -188,64 +217,84 @@ export class FNQueue implements Element {
   run() {
     while (this._isStoped === false) {
       if (this._taskCount >= this.concurrent) {
-        this.logger.debug('Concurent is full %d/%d', this._taskCount, this.concurrent)
-        break
+        this.logger.debug(
+          'Concurent is full %d/%d',
+          this._taskCount,
+          this.concurrent
+        )
+        return
       }
-      if (!this.availQueue.length) {
+
+      const queue = this.availQueue.shift()
+
+      if (!queue) {
         this.logger.debug('Queue is empty, done all')
-        if (this.autoRemove) {
+
+        if (this.autoRemove && this._taskCount === 0) {
           this.remove()
         }
-        break
+
+        return
       }
+
       ++this._taskCount
-      const queue = this.availQueue.shift()
-      if (!queue) continue
 
       // eslint-disable-next-line @typescript-eslint/no-misused-promises
-      setImmediate(async (queue: QueueData) => {
-        const queueData = queue.queueData
-        this.logger.debug('Run a job in queue "%s"\t%j', this.name, queueData)
-        let isStop = false
+      setImmediate(async (job: QueueData) => {
+        const { queueData, createdAt, errorCount } = job
+
+        this.logger.debug(
+          'Run a job in queue "%s"\t%j',
+          this.name,
+          queueData
+        )
+
+        let shouldStop = false
+
         try {
-          const timeoutMS = this.timeout
-          if (timeoutMS && timeoutMS > 0) {
-            await timeout(this.innerRunsProxy.exec({
-              queueName: this.name,
-              queueData,
-              queueCount: this.availQueue.length + this._taskCount,
-              queueErrorCount: queue.errorCount,
-              queueCreatedAt: queue.createdAt
-            }), timeoutMS)
-          } else {
-            await this.innerRunsProxy.exec({
-              queueName: this.name,
-              queueData,
-              queueCount: this.availQueue.length + this._taskCount,
-              queueErrorCount: queue.errorCount,
-              queueCreatedAt: queue.createdAt
-            })
+          const context = {
+            queueName: this.name,
+            queueData,
+            queueCount: this._queue.length + this._taskCount,
+            queueErrorCount: errorCount,
+            queueCreatedAt: createdAt
           }
-        } catch (err: any) {
-          ++queue.errorCount
-          if (!this.skipError) {
-            this.logger
-              .error('Job in queue "%s" error, retry later', this.name, err)
-            isStop = true
-            this._queue.push(queue)
-            this.save()
+
+          const execution = this.innerRunsProxy.exec(context)
+          const timeoutMS = this.timeout
+
+          if (timeoutMS != null && timeoutMS > 0) {
+            await timeout(execution, timeoutMS)
           } else {
-            this.logger
-              .warn('Job in queue "%s" error, skiped', this.name, err)
+            await execution
+          }
+        } catch (err) {
+          job.errorCount++
+
+          if (!this.skipError) {
+            this.logger.error(
+              'Job in queue "%s" error, retry later',
+              this.name,
+              err
+            )
+
+            this._queue.push(job)
+            shouldStop = true
+          } else {
+            this.logger.warn(
+              'Job in queue "%s" error, skipped',
+              this.name,
+              err
+            )
           }
         } finally {
-          this.save()
           --this._taskCount
-          if (isStop) {
-            // Job error then force stop queue
+
+          this.save()
+
+          if (shouldStop) {
             this.stop()
           } else {
-            // Job done then there are some waiting jobs in the queue
             this.run()
           }
         }
@@ -254,22 +303,27 @@ export class FNQueue implements Element {
   }
 
   private load() {
-    this.logger.debug('Load queue jobs ' + this.name)
-    this._queue = this.store?.load([]) || []
+    this.logger.debug('Load queue jobs %s', this.name)
+
+    this._queue = this.store?.load<QueueData[]>([]) || []
     this._taskCount = 0
     this._isStoped = undefined
     this._t = undefined
+    this._resolve = undefined
   }
 
   async start() {
     if (this._isStoped === false) return
 
-    this._t = new Promise((resolve) => {
+    this._t = new Promise<void>((resolve) => {
       this._resolve = resolve
     })
-    this.logger.debug('Start queue ' + this.name)
+
+    this.logger.debug('Start queue %s', this.name)
+
     this._isStoped = false
     this.run()
+
     await this._t
   }
 
@@ -279,19 +333,28 @@ export class FNQueue implements Element {
 
   stop() {
     if (this._isStoped) return
-    this.logger.debug('Stoped queue ' + this.name)
+
+    this.logger.debug('Stop queue %s', this.name)
     this._isStoped = true
   }
 
   remove() {
     if (!this._t) return
-    this.logger.debug('Removed queue ' + this.name)
-    FNQueue.Caches.delete(this.name)
+
+    this.logger.debug('Remove queue %s', this.name)
+
+    if (FNQueue.Caches.get(this.name) === this) {
+      FNQueue.Caches.delete(this.name)
+    }
+
     this.stop()
     this._queue = []
     this.store?.clean()
-    this._resolve?.()
+
+    const resolve = this._resolve
+    this._resolve = undefined
     this._t = undefined
+    resolve?.()
   }
 
   async dispose() {
@@ -300,7 +363,7 @@ export class FNQueue implements Element {
   }
 
   private save() {
-    this.logger.debug('Saved queue ' + this.name)
+    this.logger.debug('Save queue %s', this.name)
     this.store?.save(this.availQueue)
   }
 }

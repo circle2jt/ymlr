@@ -6,8 +6,8 @@ import { GlobalEvent } from 'src/libs/global-event'
 import { type Logger } from 'src/libs/logger'
 import { LevelFactory } from 'src/libs/logger/level-factory'
 import { GetLoggerLevel, type LoggerLevel } from 'src/libs/logger/logger-level'
-import { isGetEvalExp } from 'src/libs/variable'
-import { Constants, noop } from 'src/managers/constants'
+import { isGetEvalExp, validateAlphaKey } from 'src/libs/variable'
+import { Constants } from 'src/managers/constants'
 import { UtilityFunctionManager } from 'src/managers/utility-function-manager'
 import { type Element } from './element.interface'
 import { type GroupItemProps, type GroupProps } from './group/group.props'
@@ -18,7 +18,7 @@ import { type VarsProps } from './vars.props'
 const ICON_MULTIPLE_STEP = '' // '▼'
 const ICON_SINGLE_STEP = '' // '▸'
 
-const REGEX_VALIDATE_VARS_NAME = /^[a-zA-Z0-9]/
+// const REGEX_VALIDATE_VARS_NAME = /^[a-zA-Z0-9]/
 const DEFAULT_AUTO_EVAL_BASE_PROPS = new Set(['name', 'icon'])
 const DEFAULT_IGNORE_EVAL_ELEMENT_PROPS = new Set([
   // Injected enumerable: false by system
@@ -768,7 +768,7 @@ export class ElementProxy<T extends Element> {
   */
   private _weakParentState: any | null
   private weakParentState!: WeakRef<any>
-  get wps() {
+  get wps(): WeakRef<any> {
     if (this.weakParentState) return this.weakParentState
     if (this._creator) return this._creator.proxy.wps
     this.wps = {}
@@ -898,10 +898,10 @@ export class ElementProxy<T extends Element> {
   }
 
   get contextExpose() {
-    const ctx: any = {
-      $ws: this.wps?.deref.bind(this.wps) ?? noop
-    }
     const that = new WeakRef(this)
+    const ctx: any = {
+      $ws: this.wps.deref.bind(this.wps)
+    }
     Object.defineProperties(ctx, {
       $wps: {
         enumerable: true,
@@ -966,13 +966,24 @@ export class ElementProxy<T extends Element> {
     }
   }
 
+  // getParentByClassName<T extends Element>(...ClazzTypes: Array<new (...args: any[]) => T>): ElementProxy<T> | undefined {
+  //   let parentElement: Element | undefined = this.parent
+  //   while (parentElement) {
+  //     if (ClazzTypes.some(ClazzType => parentElement instanceof ClazzType)) {
+  //       return parentElement.proxy as ElementProxy<T>
+  //     }
+  //     parentElement = parentElement.proxy.parent
+  //   }
+  //   return undefined
+  // }
+
   getParentByClassName<T extends Element>(...ClazzTypes: Array<new (...args: any[]) => T>): ElementProxy<T> | undefined {
-    let parentElement: Element | undefined = this.parent
-    while (parentElement) {
-      if (ClazzTypes.some(ClazzType => parentElement instanceof ClazzType)) {
-        return parentElement.proxy as ElementProxy<T>
+    for (let parent = this.parent; parent; parent = parent.proxy.parent) {
+      for (const ClazzType of ClazzTypes) {
+        if (parent instanceof ClazzType) {
+          return parent.proxy
+        }
       }
-      parentElement = parentElement.proxy.parent
     }
     return undefined
   }
@@ -989,36 +1000,82 @@ export class ElementProxy<T extends Element> {
   }
 
   async evalPropsBeforeExec() {
-    if (this.failure?.filterDebug && typeof this.failure.filterDebug === 'string') {
-      this.failure.filterDebug = await bindFunctionScript(this.failure.filterDebug, this,
+    if (typeof this.failure?.filterDebug === 'string') {
+      this.failure.filterDebug = await bindFunctionScript(
+        this.failure.filterDebug,
+        this,
         'error'
       )
     }
 
-    const { element } = this as any
-    const proms = Object.keys(element)
-      .filter(key =>
-        REGEX_VALIDATE_VARS_NAME.test(key) &&
-        !DEFAULT_IGNORE_EVAL_ELEMENT_PROPS.has(key) &&
-        !this.element.ignoreEvalProps?.includes(key) &&
-        isGetEvalExp(element[key])
+    const element: any = this.element
+    const ignoredProps = new Set(element.ignoreEvalProps ?? [])
+
+    const tasks: Array<Promise<unknown>> = []
+
+    for (const key of Object.keys(element)) {
+      if (
+        !validateAlphaKey(key) ||
+        DEFAULT_IGNORE_EVAL_ELEMENT_PROPS.has(key) ||
+        ignoredProps.has(key) ||
+        !isGetEvalExp(element[key])
+      ) {
+        continue
+      }
+
+      tasks.push(
+        this.scene.getVars(element[key], this).then(value => {
+          element[key] = value
+        })
       )
-      .map(async key => {
-        element[key] = await this.scene.getVars(element[key], this)
-      })
-    const baseProps = Object.keys(this)
-    proms.push(...baseProps
-      .filter(key =>
-        DEFAULT_AUTO_EVAL_BASE_PROPS.has(key) &&
-        isGetEvalExp((this as any)[key])
-      )
-      .map(async key => {
-        (this as any)[key] = await this.scene.getVars((this as any)[key], this)
-      }))
-    if (proms.length) {
-      await Promise.all(proms)
     }
+
+    for (const key of DEFAULT_AUTO_EVAL_BASE_PROPS) {
+      const value = (this as any)[key]
+
+      if (isGetEvalExp(value)) {
+        tasks.push(
+          this.scene.getVars(value, this).then(result => {
+            ; (this as any)[key] = result
+          })
+        )
+      }
+    }
+
+    await Promise.all(tasks)
   }
+
+  // async evalPropsBeforeExec() {
+  //   if (this.failure?.filterDebug && typeof this.failure.filterDebug === 'string') {
+  //     this.failure.filterDebug = await bindFunctionScript(this.failure.filterDebug, this,
+  //       'error'
+  //     )
+  //   }
+
+  //   const { element } = this as any
+  //   const proms = Object.keys(element)
+  //     .filter(key => validateAlphaKey(key) &&
+  //       // REGEX_VALIDATE_VARS_NAME.test(key) &&
+  //       !DEFAULT_IGNORE_EVAL_ELEMENT_PROPS.has(key) &&
+  //       !this.element.ignoreEvalProps?.includes(key) &&
+  //       isGetEvalExp(element[key])
+  //     )
+  //     .map(async key => {
+  //       element[key] = await this.scene.getVars(element[key], this)
+  //     })
+  //   const baseProps = Object.keys(this)
+  //   proms.push(...baseProps
+  //     .filter(key =>
+  //       DEFAULT_AUTO_EVAL_BASE_PROPS.has(key) &&
+  //       isGetEvalExp((this as any)[key])
+  //     )
+  //     .map(async key => {
+  //       (this as any)[key] = await this.scene.getVars((this as any)[key], this)
+  //     }))
+  //   if (proms.length) {
+  //     await Promise.all(proms)
+  //   }
+  // }
 
   async callFunctionScript(script: string, others: Record<string, any> = {}) {
     const rs = await callFunctionScript(script, this, {
@@ -1055,7 +1112,7 @@ export class ElementProxy<T extends Element> {
             if (this.logger.info(`${this.runs?.length ? ICON_MULTIPLE_STEP : ICON_SINGLE_STEP}${this.icon ? `${this.icon} ` : ''}${this.name}`)) {
               this.logger.meta = { printedName: true }
             }
-          } else if (this.name === "") {
+          } else if (this.name === '') {
             this.logger.meta = { printedName: true }
           }
         }
@@ -1069,14 +1126,20 @@ export class ElementProxy<T extends Element> {
         } else {
           this.result = result
         }
-      } catch (_err: any) {
-        let err = _err
-        if (typeof err === 'string') {
-          err = new Error(err)
-        }
+      } catch (cause: unknown) {
+        const err: any =
+          cause instanceof Error
+            ? cause
+            : new Error(
+              typeof cause === 'string'
+                ? cause
+                : `Non-Error value thrown: ${String(cause)}`
+            )
+
         if (!err.proxyName && this.name) {
           err.proxyName = this.name
         }
+
         this.error = err
         throw err
       }
@@ -1131,11 +1194,17 @@ export class ElementProxy<T extends Element> {
     if (this._logger === null) return
     ElementProxy.DEBUG_LIFE_CIRCLE && this.globalEvent.emit('@elementProxy:dispose.0', this)
     try {
-      await this.element.innerRunsProxy?.dispose()
-      await this.element.dispose?.()
-      this._logger?.dispose()
-      this._logger = this._weakParentState = null;
-      (this.weakParentState as any) = null
+      try {
+        await this.element.innerRunsProxy?.dispose()
+      } finally {
+        try {
+          await this.element.dispose?.()
+        } finally {
+          this._logger?.dispose()
+          this._logger = this._weakParentState = null;
+          (this.weakParentState as any) = null
+        }
+      }
     } finally {
       ElementProxy.DEBUG_LIFE_CIRCLE && this.globalEvent.emit('@elementProxy:dispose.1', this)
     }

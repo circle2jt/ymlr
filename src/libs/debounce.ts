@@ -1,147 +1,266 @@
-import EventEmitter from 'events'
+export interface DebounceSettings {
+  leading?: boolean
+  trailing?: boolean
+  maxWait?: number
+  minWait?: number
+}
 
-export interface DebounceSettings { leading?: boolean, trailing?: boolean, maxWait?: number }
 export interface DebouncedFunc {
-  (...args: any): Debounce
+  (...args: any[]): Debounce
 
-  get data(): any
+  readonly data: any
 
   cancel: () => void
   flush: () => void
   waitToDispose: () => Promise<true>
-  dispose: () => any
+  dispose: () => void
   onDone?: () => any
 }
 
-export function debounce(cb: (...args: any) => any, wait: number, opts: DebounceSettings & { autoDispose?: boolean }) {
+export function debounce(
+  cb: (...args: any[]) => any,
+  wait: number,
+  opts: DebounceSettings & { autoDispose?: boolean } = {}
+): DebouncedFunc {
   const db = new Debounce(cb, wait, opts)
-  const fn: any = db.exec.bind(db)
+
+  const fn = db.exec.bind(db) as DebouncedFunc
+
   Object.defineProperty(fn, 'data', {
-    get() {
-      return db.data
-    }
+    get: () => db.data
   })
+
   fn.cancel = db.cancel.bind(db)
   fn.flush = db.flush.bind(db)
   fn.dispose = db.dispose.bind(db)
   fn.waitToDispose = db.waitToDispose.bind(db)
-  if (opts?.autoDispose) {
+
+  if (opts.autoDispose) {
     db.afterDone = async () => {
-      await fn.onDone?.()
-      db.dispose()
+      if (!db.doneIt) return
+      try {
+        await fn.onDone?.()
+      } finally {
+        db.dispose()
+      }
     }
   }
-  return fn as DebouncedFunc
+
+  return fn
 }
 
-export class Debounce extends EventEmitter {
-  private tm?: NodeJS.Timeout
-  private tmMaxWait?: NodeJS.Timeout
+export class Debounce {
+  public doneIt = false
+
+  private tm?: ReturnType<typeof setTimeout>
+  private tmMaxWait?: ReturnType<typeof setTimeout>
+  private tmMinWait?: ReturnType<typeof setTimeout>
+
+  private pendingArgs?: any[]
+
+  private disposed = false
+
+  private active: Promise<void> = Promise.resolve()
+
+  private readonly disposePromise: Promise<true>
+  private resolveDispose!: (value: true) => void
+
+  private readonly opts: Required<Pick<DebounceSettings, 'leading' | 'trailing'>> & Pick<DebounceSettings, 'maxWait' | 'minWait'>
+
   data?: any[]
-  isRunning: boolean = false
+  isRunning = false
 
-  #waitToDispose: {
-    proms?: Promise<true>
-    resolve?: any
-    reject?: any
-  } = {}
+  constructor(
+    private readonly cb: (...args: any[]) => any,
+    private readonly wait: number,
+    opts: DebounceSettings = { trailing: true }
+  ) {
+    this.opts = {
+      leading: opts.leading ?? false,
+      trailing: opts.trailing ?? true,
+      maxWait: opts.maxWait,
+      minWait: opts.minWait,
+    }
 
-  constructor(private readonly cb: (...args: any) => any, private readonly wait: number, private readonly opts: DebounceSettings = { trailing: true }) {
-    super({ captureRejections: true })
-    this
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises
-      .on('exec', async () => {
-        try {
-          await this.cb(...(this.data || []))
-        } catch (err) {
-          this.emit('error', err)
-        }
-      })
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises
-      .on('done', async (isCb = true) => {
-        // console.log('done')
-        this.cancel()
-        try {
-          isCb && await this.cb(...(this.data || []))
-        } catch (err) {
-          this.emit('error', err)
-        } finally {
-          await this.afterDone()
-        }
-      })
-      .on('error', (err) => {
-        this.#waitToDispose.reject?.(err)
-      })
-  }
-
-  exec(...data: any[]) {
     if (!this.opts.leading && !this.opts.trailing) {
       throw new Error('At least one of leading or trailing must be true')
     }
 
-    this.data = data
+    this.disposePromise = new Promise<true>((resolve) => {
+      this.resolveDispose = resolve
+    })
+  }
 
-    if (this.tm) {
-      // console.log('refresh', this.wait)
-      this.tm.refresh()
-      this.tmMaxWait?.refresh()
-      return this
-    }
+  exec(...args: any[]): this {
+    if (this.disposed) return this
+
+    this.doneIt = false
+    this.data = args
 
     if (!this.isRunning) {
       this.isRunning = true
 
       if (this.opts.leading) {
-        // console.log('do it')
-        this.emit('exec')
-        if (!this.opts.trailing) {
-          this.tm = setTimeout(() => this.emit('done', false), this.wait)
-        }
+        this.invoke(args)
+      } else {
+        this.pendingArgs = args
       }
 
-      if (!this.#waitToDispose?.proms) {
-        this.#waitToDispose.proms = new Promise((resolve, reject) => {
-          this.#waitToDispose.resolve = resolve
-          this.#waitToDispose.reject = reject
-        })
-      }
+      this.startMaxWait()
+    } else if (this.opts.trailing) {
+      this.pendingArgs = args
     }
 
-    if (this.opts.trailing) {
-      // console.log('timeout', this.wait)
-      this.tm = setTimeout(() => this.emit('done', true), this.wait)
-    }
-    if (this.opts.maxWait) {
-      this.tm = setTimeout(() => this.emit('done', true), this.wait)
-    }
+    // Reset debounce timer on every call.
+    this.startTimer()
+
     return this
   }
 
-  cancel() {
-    if (!this.isRunning) return
-    // console.log('cancel')
+  private startTimer() {
     clearTimeout(this.tm)
-    if (this.tmMaxWait) clearTimeout(this.tmMaxWait)
+
+    this.tm = setTimeout(() => {
+      this.tm = undefined
+      void this.finish()
+    }, this.wait)
+  }
+
+  private startMinWait() {
+    if (!this.opts.trailing || !this.opts.minWait) return true
+    if (this.tmMinWait) return false
+
+    this.tmMinWait = setTimeout(() => {
+      this.tmMinWait = undefined
+    }, this.opts.minWait)
+
+    return true
+  }
+
+  private startMaxWait() {
+    if (!this.opts.trailing || !this.opts.maxWait) return
+
+    clearTimeout(this.tmMaxWait)
+
+    this.tmMaxWait = setTimeout(() => {
+      this.tmMaxWait = undefined
+
+      if (!this.isRunning || this.disposed) return
+
+      const args = this.pendingArgs
+      this.pendingArgs = undefined
+
+      if (args) {
+        this.invoke(args)
+      }
+
+      // Start another maxWait period.
+      // The debounce timer continues independently.
+      if (this.isRunning) {
+        this.startMaxWait()
+      }
+    }, this.opts.maxWait)
+  }
+
+  private invoke(args: any[]) {
+    this.active = this.active
+      .then(async () => {
+        if (this.disposed) return
+
+        if (!this.startMinWait()) return
+
+        this.doneIt = true
+        await this.cb(...args)
+      }).catch((err) => {
+        this.onError(err)
+      })
+  }
+
+  private async finish() {
+    if (!this.isRunning || this.disposed) return
+
     this.isRunning = false
-    this.tm = this.tmMaxWait = undefined
+
+    clearTimeout(this.tmMaxWait)
+    this.tmMaxWait = undefined
+
+    clearTimeout(this.tmMinWait)
+    this.tmMinWait = undefined
+
+    const args = this.pendingArgs
+    this.pendingArgs = undefined
+
+    if (args) {
+      this.invoke(args)
+    }
+
+    await this.active
+
+    if (this.disposed) return
+
+    try {
+      await this.afterDone()
+    } catch (err) {
+      this.onError(err)
+    }
+  }
+
+  private onError(err: unknown) {
+    console.error('Debounce error:', err)
+  }
+
+  cancel() {
+    if (this.disposed) return
+
+    clearTimeout(this.tm)
+    clearTimeout(this.tmMaxWait)
+    clearTimeout(this.tmMinWait)
+
+    this.tm = undefined
+    this.tmMaxWait = undefined
+    this.tmMinWait = undefined
+
+    this.pendingArgs = undefined
+    this.isRunning = false
   }
 
   flush() {
-    if (!this.isRunning) return
-    // console.log('flush')
-    this.emit('done', true)
+    if (!this.isRunning || this.disposed) return
+
+    clearTimeout(this.tm)
+    clearTimeout(this.tmMaxWait)
+    clearTimeout(this.tmMinWait)
+
+    this.tm = undefined
+    this.tmMaxWait = undefined
+    this.tmMinWait = undefined
+
+    void this.finish()
   }
 
   async afterDone() { }
 
   dispose() {
-    this.cancel()
-    this.removeAllListeners()
-    this.#waitToDispose.resolve?.(true)
-    this.#waitToDispose.proms = this.data = undefined
+    if (this.disposed) return
+
+    this.disposed = true
+
+    clearTimeout(this.tm)
+    clearTimeout(this.tmMaxWait)
+    clearTimeout(this.tmMinWait)
+
+    this.tm = undefined
+    this.tmMaxWait = undefined
+    this.tmMinWait = undefined
+
+    this.pendingArgs = undefined
+    this.isRunning = false
+    this.data = undefined
+
+    this.resolveDispose(true)
   }
 
-  async waitToDispose() {
-    await this.#waitToDispose?.proms
+  async waitToDispose(): Promise<true> {
+    return await this.disposePromise
   }
 }

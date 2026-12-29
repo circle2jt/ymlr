@@ -38,18 +38,17 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
 export class FNThrottle implements Element {
   readonly proxy!: ElementProxy<this>
   readonly innerRunsProxy!: ElementProxy<Group<GroupProps, GroupItemProps>>
+
   get logger() {
     return this.proxy.logger
   }
 
   overrideProxyProps() {
-    return {
-      detach: true
-    }
+    return { detach: true }
   }
 
   name!: string
-  wait?: number
+  wait?: number | string
   leading = true
   trailing = true
   autoRemove?: true | string | number
@@ -57,86 +56,105 @@ export class FNThrottle implements Element {
   skipError = ENVGlobal.FN_THROTTLE_SKIP_ERROR
 
   private fn?: ThrottledFunc
+
   constructor(props: any) {
-    if (typeof props === 'string') {
-      props = {
-        name: props
-      }
-    }
-    globalThis.copyProps(this, props)
+    globalThis.copyProps(this, typeof props === 'string' ? { name: props } : props)
   }
 
   async exec() {
     assert(this.name?.length, 'name is required')
 
-    if (ThrottleManager.Instance.has(this.name)) {
+    const manager = ThrottleManager.Instance
+
+    if (manager.has(this.name)) {
       this.logger.trace('%s: reused', this.name)
-      ThrottleManager.Instance.touch(this.name, this.throttleData)
+      manager.touch(this.name, this.throttleData)
       return
     }
+
     assert(this.proxy.runs, 'runs is required')
+    assert(this.wait != null, 'wait is required')
+
+    const wait =
+      typeof this.wait === 'string'
+        ? formatTextToMs(this.wait)
+        : this.wait
+
+    this.wait = wait
 
     this.logger.trace('%s: create a new one', this.name)
 
-    this.wait ?? assert.fail('wait is required')
-    let wait = 0
-    if (typeof this.wait === 'string') {
-      wait = formatTextToMs(this.wait)
-    } else if (typeof this.wait === 'number') {
-      wait = this.wait
-    }
-    this.wait = wait
-
     const opts: ThrottleSettings = {
-      trailing: this.trailing,
-      leading: this.leading
+      leading: this.leading,
+      trailing: this.trailing
     }
-    this.fn = throttle(async (throttleData: any) => {
-      this.logger.trace('%s: run', this.name)
-      try {
-        await this.innerRunsProxy.exec({
-          throttleData
-        })
-      } catch (err) {
-        if (!this.skipError) throw err
-        this.logger.warn(err)
+
+    const fn = throttle(
+      async (throttleData: any) => {
+        this.logger.trace('%s: run', this.name)
+
+        try {
+          await this.innerRunsProxy.exec({ throttleData })
+        } catch (err) {
+          if (!this.skipError) throw err
+          this.logger.warn(err)
+        }
+      },
+      wait,
+      {
+        ...opts,
+        autoDispose: Boolean(this.autoRemove)
       }
-    }, this.wait, { ...opts, autoDispose: this.autoRemove as boolean })
+    )
+
+    this.fn = fn
+
     if (this.autoRemove) {
-      this.fn.onDone = () => {
+      fn.onDone = () => {
         this.logger.trace('%s: schedule auto remove after', this.name)
         this.remove()
       }
     }
-    ThrottleManager.Instance.set(this.name, this)
+
+    manager.set(this.name, this)
+
     this.touch(this.throttleData)
-    await this.fn?.waitToDispose()
+    await fn.waitToDispose()
   }
 
   touch(throttleData = this.throttleData) {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: touch', this.name)
-    this.fn?.(throttleData)
+    fn(throttleData)
   }
 
   cancel() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: cancel', this.name)
-    this.fn?.cancel()
+    fn.cancel()
   }
 
   flush() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: flush', this.name)
-    this.fn?.flush()
+    fn.flush()
   }
 
   remove() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: remove', this.name)
+
     ThrottleManager.Instance.delete(this.name)
     this.cancel()
-    this.fn.dispose()
+    fn.dispose()
   }
 
   async dispose() {

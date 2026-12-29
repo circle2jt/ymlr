@@ -77,7 +77,7 @@ const ENVGlobal = {
   _fnSingletonSkipError: false,
   get FN_SINGLETON_SKIP_ERROR() {
     return this._fnSingletonSkipError ?? (this._fnSingletonSkipError = toBool(process.env.FN_SINGLETON_SKIP_ERROR))
-  },
+  }
 }
 export default ENVGlobal
 

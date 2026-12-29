@@ -7,6 +7,8 @@ import { type Element } from '../element.interface'
 import { type Group } from '../group/group'
 import { type GroupItemProps, type GroupProps } from '../group/group.props'
 
+type SingletonFunc = ReturnType<typeof singleton>
+
 /** |**  fn-singleton
   This is locked before run and unlock after done. When it's called many time, this is only run after unlock
   @order 6
@@ -26,14 +28,13 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
 export class FNSingleton implements Element {
   readonly proxy!: ElementProxy<this>
   readonly innerRunsProxy!: ElementProxy<Group<GroupProps, GroupItemProps>>
+
   get logger() {
     return this.proxy.logger
   }
 
   overrideProxyProps() {
-    return {
-      detach: true
-    }
+    return { detach: true }
   }
 
   name!: string
@@ -42,11 +43,11 @@ export class FNSingleton implements Element {
   singletonData?: any
   skipError = ENVGlobal.FN_SINGLETON_SKIP_ERROR
 
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  private fn?: Function & { cancel: () => void, onDone?: () => any }
-  private promsise?: {
-    t: Promise<any>
-    resolve: (value?: any) => void
+  private fn?: SingletonFunc
+
+  private promise?: {
+    t: Promise<void>
+    resolve: () => void
     reject: (reason?: any) => void
   }
 
@@ -57,86 +58,101 @@ export class FNSingleton implements Element {
   async exec() {
     assert(this.name?.length, 'name is required')
 
-    if (SingletonManager.Instance.has(this.name)) {
-      SingletonManager.Instance.touch(this.name, this.singletonData)
+    const manager = SingletonManager.Instance
+
+    if (manager.has(this.name)) {
+      manager.touch(this.name, this.singletonData)
       return
     }
+
     assert(this.proxy.runs, 'runs is required')
 
     this.logger.trace('%s: create a new one', this.name)
 
-    const promsise = {
-      t: undefined,
-      resolve: (_value?: any) => { },
-      reject: (_reason?: any) => { }
-    }
-    const t = new Promise<any>((resolve, reject) => {
-      promsise.resolve = resolve
-      promsise.reject = reject
-    })
-    promsise.t = t as any
-    this.promsise = promsise as any
+    let resolve!: () => void
+    let reject!: (reason?: any) => void
 
-    this.fn = singleton(async (singletonData) => {
-      try {
-        await this.innerRunsProxy.exec({
-          singletonData
-        })
-      } catch (err) {
-        if (!this.skipError) {
-          this.promsise?.reject(err)
-          return
-        }
-        this.logger.warn(err)
-        this.promsise?.resolve(undefined)
-      }
-    }, {
-      trailing: this.trailing
+    const t = new Promise<void>((_resolve, _reject) => {
+      resolve = _resolve
+      reject = _reject
     })
-    if (this.autoRemove) {
-      this.fn.onDone = () => {
+
+    this.promise = { t, resolve, reject }
+
+    const fn = singleton(
+      async (singletonData: any) => {
+        try {
+          await this.innerRunsProxy.exec({ singletonData })
+        } catch (err) {
+          if (!this.skipError) throw err
+          this.logger.warn(err)
+        }
+      },
+      { trailing: this.trailing }
+    )
+
+    this.fn = fn
+
+    fn.onDone = () => {
+      if (this.autoRemove) {
         this.remove()
+      } else {
+        this.promise?.resolve()
       }
     }
-    SingletonManager.Instance.set(this.name, this)
+
+    manager.set(this.name, this)
     this.touch(this.singletonData)
-    await this.promsise?.t
+
+    await t
   }
 
-  touch(singleData = this.singletonData) {
-    if (!this.fn) return
+  touch(singletonData = this.singletonData) {
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: touch', this.name)
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises
-    setImmediate(async () => {
-      try {
-        await this.fn?.(singleData)
-      } catch (err) {
-        this.promsise?.reject(err)
-      }
+
+    setImmediate(() => {
+      Promise.resolve(fn(singletonData)).catch((err) => {
+        this.promise?.reject(err)
+      })
     })
   }
 
   cancel() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: cancel', this.name)
-    this.fn?.cancel()
+    fn.cancel()
   }
 
   remove() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: remove', this.name)
-    SingletonManager.Instance.delete(this.name)
+
+    const manager = SingletonManager.Instance
+    if (manager.has(this.name)) {
+      manager.delete(this.name)
+    }
+
     this.cancel()
     this.singletonData = undefined
-    this.promsise?.resolve()
+    this.promise?.resolve()
   }
 
   async dispose() {
     if (!this.fn) return
+
     this.logger.trace('%s: dispose', this.name)
+
     this.remove()
     await this.innerRunsProxy.dispose()
-    this.promsise = undefined
+
+    this.promise = undefined
     this.fn = undefined
   }
 }

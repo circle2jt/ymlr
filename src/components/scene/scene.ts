@@ -15,7 +15,7 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
 import { type SceneProps } from './scene.props'
 import { YamlType } from './yaml-type'
 
-const REGEX_FIRST_UPPER = /^[A-Z]/
+// const REGEX_FIRST_UPPER = /^[A-Z]/
 
 /** |**  scene
   Load another scene into the running program
@@ -67,29 +67,41 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
   set localVars(vars: Record<string, any>) {
     this.#localVars = Proxy.revocable(vars, {
       get: (target: any, name: any) => {
-        if (!REGEX_FIRST_UPPER.test(name[0])) {
-          return target[name]
+        if (typeof name === 'string') {
+          const code = name.charCodeAt(0)
+          if (code < 65 || code > 90) {
+            return target[name]
+          }
         }
         return this.proxy.rootScene.localVars[name]
       },
       has: (target: any, name: any) => {
-        if (!REGEX_FIRST_UPPER.test(name[0])) {
-          return name in target
+        if (typeof name === 'string') {
+          const code = name.charCodeAt(0)
+          if (code < 65 || code > 90) {
+            return name in target
+          }
         }
         return name in this.proxy.rootScene.localVars
       },
       set: (target: any, name: any, vl: any) => {
-        if (!REGEX_FIRST_UPPER.test(name[0])) {
-          target[name] = vl
-          return true
+        if (typeof name === 'string') {
+          const code = name.charCodeAt(0)
+          if (code < 65 || code > 90) {
+            target[name] = vl
+            return true
+          }
         }
         this.proxy.rootScene.localVars[name] = vl
         return true
       },
       deleteProperty: (target: any, name: any) => {
-        if (!REGEX_FIRST_UPPER.test(name[0])) {
-          // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-          delete target[name]
+        if (typeof name === 'string') {
+          const code = name.charCodeAt(0)
+          if (code < 65 || code > 90) {
+            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+            delete target[name]
+          }
           return true
         }
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
@@ -138,12 +150,11 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
       const envObject: any = {}
 
       if (envFiles?.length) {
-        let envArrFiles = []
-        if (Array.isArray(envFiles)) {
-          envArrFiles = envFiles
-        } else if (typeof envFiles === 'string') {
-          envArrFiles.push(envFiles)
-        }
+        const envArrFiles = Array.isArray(envFiles)
+          ? envFiles
+          : typeof envFiles === 'string'
+            ? [envFiles]
+            : []
         for (const envFile of envArrFiles) {
           const fm = new FileRemote(envFile, this.proxy)
           const content = await fm.getTextContent()
@@ -165,7 +176,8 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
         }
       }
 
-      process.env = merge(envObject, process.env)
+      // Existing process variables take precedence over scene-defined values.
+      process.env = Object.assign(envObject, process.env)
 
       LoggerFactory.LoadFromEnv()
       if (password) {
@@ -179,14 +191,11 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
       if (this.isRootScene) this.lazyInitRuns({ runs: [groupProps] })
       else this.lazyInitRuns(groupProps)
 
-      let varArrFiles = []
-      if (varsFiles?.length) {
-        if (Array.isArray(varsFiles)) {
-          varArrFiles = varsFiles
-        } else if (typeof varsFiles === 'string') {
-          varArrFiles.push(varsFiles)
-        }
-      }
+      const varArrFiles = Array.isArray(varsFiles)
+        ? varsFiles
+        : typeof varsFiles === 'string'
+          ? [varsFiles]
+          : []
 
       await this.loadVars(vars, varArrFiles, [])
     }
@@ -291,19 +300,21 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
 
   inherit(tagName: string | undefined, baseProps: any, ids: string[] | string) {
     if (!ids?.length) return
-    if (typeof ids === 'string') ids = [ids]
-    const tempProps = ids.reverse().reduce<any>((rs, id) => {
-      const cached = this.templatesManager[id]
+
+    const templateIds = typeof ids === 'string' ? [ids] : ids
+    const tempProps: Record<string, any> = {}
+
+    // Apply templates from right to left without mutating the caller's array.
+    for (let i = templateIds.length - 1; i >= 0; i--) {
+      const cached = this.templatesManager[templateIds[i]]
       if (!cached) {
-        throw new Error(`Could not found element with id "${id}"`)
+        throw new Error(`Could not found element with id "${templateIds[i]}"`)
       }
-      const { tagName: _tagName, ...newProps } = cloneDeep(cached)
-      if (!tagName) {
-        tagName = _tagName
-      }
-      merge(rs, newProps)
-      return rs
-    }, {})
+
+      const { tagName: inheritedTagName, ...newProps } = cached
+      if (!tagName) tagName = inheritedTagName
+      merge(tempProps, cloneDeep(newProps))
+    }
 
     if (tagName) {
       tempProps[tagName] = tempProps.props
@@ -357,21 +368,49 @@ export class Scene extends Group<GroupProps, GroupItemProps> {
     ```
   */
   private async prehandleFile(content: string) {
-    const cnt = await Promise.all(content
-      .split('\n')
-      .map(async (cnt: string) => {
-        const m = cnt.match(/^([\s\t]*)#\s*@include\s*(.+)/)
-        if (m) {
-          const f = new FileRemote(m[2].trim(), this.proxy.parentProxy || null)
-          const cnt = await f.getTextContent()
-          return cnt
-            .split('\n')
-            .map((c: string) => `${m[1]}${c}`)
-        }
-        return cnt
+    const lines = content.split('\n')
+    const includePattern = /^([\s\t]*)#\s*@include\s*(.+)/
+    const includeIndexes: number[] = []
+    const includeMatches: Array<RegExpMatchArray | null> = new Array(lines.length).fill(null)
+
+    // Only schedule I/O for lines that actually contain an include directive.
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(includePattern)
+      if (match) {
+        includeIndexes.push(i)
+        includeMatches[i] = match
+      }
+    }
+
+    if (!includeIndexes.length) return content
+
+    const includedContent = await Promise.all(
+      includeIndexes.map(async index => {
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        const match = includeMatches[index]!
+        const file = new FileRemote(
+          match[2].trim(),
+          this.proxy.parentProxy || null
+        )
+        const text = await file.getTextContent()
+        const indent = match[1]
+        return text.split('\n').map(line => `${indent}${line}`)
       })
     )
-    return cnt.flat().join('\n')
+
+    const replacements = new Map<number, string[]>()
+    for (let i = 0; i < includeIndexes.length; i++) {
+      replacements.set(includeIndexes[i], includedContent[i])
+    }
+
+    const output: string[] = []
+    for (let i = 0; i < lines.length; i++) {
+      const replacement = replacements.get(i)
+      if (replacement) output.push(...replacement)
+      else output.push(lines[i])
+    }
+
+    return output.join('\n')
   }
 
   private async decryptContent(content: string, password?: string) {

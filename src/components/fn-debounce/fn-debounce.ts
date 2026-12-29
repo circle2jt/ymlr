@@ -24,10 +24,10 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
         autoRemove: true        # Auto remove it when reached the event. Default is false.
         skipError: false        # Ignore error in the running
         debounceData:           # Pass input debounceData to debounce to do async task
-          dataFromParentState: ${ $ws().channelData.name }
+          dataFromParentState: ${ $r.ws().channelData.name }
       runs:
         - name: Do this when it's free for 1s
-          echo: ${ $ws().debounceData.dataFromParentState }
+          echo: ${ $r.ws().debounceData.dataFromParentState }
 
     # touch if debounce is existed
     - fn-debounce:                          # Touch the existed throttle with last agruments
@@ -39,14 +39,13 @@ import { type GroupItemProps, type GroupProps } from '../group/group.props'
 export class FNDebounce implements Element {
   readonly proxy!: ElementProxy<this>
   readonly innerRunsProxy!: ElementProxy<Group<GroupProps, GroupItemProps>>
+
   get logger() {
     return this.proxy.logger
   }
 
   overrideProxyProps() {
-    return {
-      detach: true
-    }
+    return { detach: true }
   }
 
   name!: string
@@ -61,88 +60,111 @@ export class FNDebounce implements Element {
   private fn?: DebouncedFunc
 
   constructor(props: any) {
-    if (typeof props === 'string') {
-      props = {
-        name: props
-      }
-    }
-    globalThis.copyProps(this, props)
+    globalThis.copyProps(this, typeof props === 'string' ? { name: props } : props)
   }
 
   async exec() {
-    assert(this.name?.length, 'name is required')
+    if (!this.name) this.name = `fn-debounce-${this.proxy.$u.uuid}`
 
-    if (DebounceManager.Instance.has(this.name)) {
+    const manager = DebounceManager.Instance
+    if (manager.has(this.name)) {
       this.logger.trace('%s: reused', this.name)
-      DebounceManager.Instance.touch(this.name, this.debounceData)
+      manager.touch(this.name, this.debounceData)
       return
     }
-    assert(this.proxy.runs, 'runs is required')
 
-    this.logger.trace('%s: create a new one', this.name)
+    assert(this.wait != null, 'wait is required')
 
-    this.wait ?? assert.fail('wait is required')
-    let wait = 0
-    if (typeof this.wait === 'string') {
-      wait = formatTextToMs(this.wait)
-    } else if (typeof this.wait === 'number') {
-      wait = this.wait
-    }
+    const wait =
+      typeof this.wait === 'string'
+        ? formatTextToMs(this.wait)
+        : this.wait
+
     this.wait = wait
 
     const opts: DebounceSettings = {
-      trailing: this.trailing,
-      leading: this.leading
+      leading: this.leading,
+      trailing: this.trailing
     }
-    if (this.maxWait && typeof this.maxWait === 'string') {
-      this.maxWait = formatTextToMs(this.maxWait)
-      opts.maxWait = this.maxWait
+
+    if (this.maxWait != null) {
+      const maxWait =
+        typeof this.maxWait === 'string'
+          ? formatTextToMs(this.maxWait)
+          : this.maxWait
+
+      this.maxWait = maxWait
+      opts.maxWait = maxWait
     }
-    this.fn = debounce(async (debounceData: any) => {
-      try {
-        await this.innerRunsProxy.exec({
-          debounceData
-        })
-      } catch (err) {
-        if (!this.skipError) throw err
-        this.logger.warn(err)
+
+    this.logger.trace('%s: create a new one', this.name)
+
+    const fn = debounce(
+      async (debounceData: any) => {
+        this.logger.trace('%s: run', this.name)
+
+        try {
+          await this.innerRunsProxy.exec({ debounceData })
+        } catch (err) {
+          if (!this.skipError) throw err
+          this.logger.warn(err)
+        }
+      },
+      wait,
+      {
+        ...opts,
+        autoDispose: Boolean(this.autoRemove)
       }
-    }, this.wait, { ...opts, autoDispose: this.autoRemove as boolean })
+    )
+
+    this.fn = fn
+
     if (this.autoRemove) {
-      this.fn.onDone = () => {
+      fn.onDone = () => {
         this.logger.trace('%s: schedule auto remove after', this.name)
         this.remove()
       }
     }
-    DebounceManager.Instance.set(this.name, this)
+
+    manager.set(this.name, this)
+
     this.touch(this.debounceData)
-    await this.fn?.waitToDispose()
+    await fn.waitToDispose()
   }
 
   touch(debounceData = this.debounceData) {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: touch', this.name)
-    this.fn?.(debounceData)
+    fn(debounceData)
   }
 
   cancel() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: cancel', this.name)
-    this.fn?.cancel()
+    fn.cancel()
   }
 
   flush() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: flush', this.name)
-    this.fn?.flush()
+    fn.flush()
   }
 
   remove() {
-    if (!this.fn) return
+    const fn = this.fn
+    if (!fn) return
+
     this.logger.trace('%s: remove', this.name)
+
     DebounceManager.Instance.delete(this.name)
-    this.cancel()
-    this.fn.dispose()
+    fn.cancel()
+    fn.dispose()
   }
 
   async dispose() {
