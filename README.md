@@ -289,7 +289,8 @@ Example:
   env:                              # Set value to environment variable (process.env)
     DEBUG: all
     NODE_ENV: production
-    env: dev                        # It overrides to $vars.env
+    env: dev                        # It overrides to $v.env
+    SERVER_NAME:                    # Auto load from process.env
     # - NODE_ENV=production
   envFiles:                         # Load env variable from files (string | string[])
     - .env
@@ -417,7 +418,7 @@ Example:
       url: /product/1
     vars: product
 
-  - name: The product ${$vars.product.name} is in the categories ${$vars.categories.map(c => c.name)}
+  - name: The product ${$v.product.name} is in the categories ${$v.categories.map(c => c.name)}
 ```  
 
 
@@ -431,9 +432,9 @@ Example:
 ```yaml
   - loop: ${ [1,2,3] }
     runs:
-      - if: ${ $lv === 2 }
+      - if: ${ $r.lv === 2 }
         cached:                                             # Cached value to reuse after restart
-          lv: ${ $lv }
+          lv: ${ $r.lv }
         js: throw new Error('error here ' + this.cached.lv)
         failure:
           ignore: true
@@ -453,10 +454,10 @@ Example:
   - vars:
       number: 11
 
-  - case: ${$vars.number === 11}        # When reach the conditional then execute and skip the next steps
+  - case: ${$v.number === 11}        # When reach the conditional then execute and skip the next steps
     echo: Value is 11
 
-  - case: ${$vars.number > 10}
+  - case: ${$v.number > 10}
     echo: Value is greater than 10      # When reach the conditional then execute and skip the next steps
 
   - echo: Done                          # Never echo when reach the any conditional
@@ -475,8 +476,8 @@ Example:
     failure:
       restart: 2
     catch:
-      - name: Print the rror is ${ $ws().error.message } after retried 2 times    # => Should error here
-        js: throw $ws().error                                                     # Throw error
+      - name: Print the rror is ${ $r.ws().error.message } after retried 2 times    # => Should error here
+        js: throw $r.ws().error                                                     # Throw error
 ```  
 
 
@@ -567,10 +568,10 @@ Example:
   - vars:
       number: 11
 
-  - if: ${$vars.number === 11}
+  - if: ${$v.number === 11}
     echo: Value is 11                   # => Value is 11
 
-  - elseif: ${$vars.number > 10}
+  - elseif: ${$v.number > 10}
     echo: Value is greater than 10      # =>
 
   - else:
@@ -590,13 +591,13 @@ Example:
   - vars:
       number: 11
 
-  - if: ${$vars.number === 11}
+  - if: ${$v.number === 11}
     echo: Value is 11                   # => Value is 11
 
-  - elseif: ${$vars.number > 10}
+  - elseif: ${$v.number > 10}
     echo: Value is greater than 10      # =>
 
-  - elseif: ${$vars.number < 10}
+  - elseif: ${$v.number < 10}
     echo: Value is lessthan than 10     # =>
 
   - echo: Done                          # => Done
@@ -615,21 +616,23 @@ Example:
 
 ```yaml
   - failure:
-      debug: warn                  # Show warning when failed
-      filterDebug: |-              # Filter error. Example: error message includes the text "ignore print error here" then not show log
+      debug: warn                                 # Show warning when failed
+      filterDebug: |-                             # Filter error. Example: error message includes the text "ignore print error here" then not show log
         return !error?.message?.includes('ignore print error here')
-      restart:                     # Try to restart 3 time before exit app. Each of retry, it will be sleep 3s before restart
+      restart:                                    # Try to restart 3 time before exit app. Each of retry, it will be sleep 3s before restart
         max: 3
-        sleep: 3s                  # wait 3s before retry
-        sequence:                  # all of failed elements in same name will be restart sequence after sleep time
+        sleep: 3s                                 # wait 3s before retry
+        # sleep: 3s,+3s,30s                       # the first wait 3s, the seconds is 6s, the third is 9s, ... max is 30s
+        # sleep: 3s,+1s,30s                       # the first wait 3s, the seconds is 4s, the third is 5s, ... max is 30s
+        sequence:                                 # all of failed elements in same name will be restart sequence after sleep time
           name: test
           sleep: 1s
-      retryEvent: retryIt          # After could not restart (reach of limit restart) then it wait event "retryIt" then retry. (Use "event'emit" for the trigger)
-      ignore: true                 # After retry 3 time failed, it keeps playing, not exit
+      retryEvent: retryIt                         # After could not restart (reach of limit restart) then it wait event "retryIt" then retry. (Use "event'emit" for the trigger)
+      ignore: true                                # After retry 3 time failed, it keeps playing, not exit
     js: |
       const a = 1/0
   - failure:
-      ignore: true                 # Ignore error then play the next
+      ignore: true                                # Ignore error then play the next
     js: |
       const a = 1/0
 ```  
@@ -646,10 +649,10 @@ Example:
     failure:
       restart: 2
     catch:
-      - name: Print the error is ${ $ws().error.message } after retried 2 times     # => Should error here
+      - name: Print the error is ${ $r.ws().error.message } after retried 2 times     # => Should error here
         js: throw new Error('Error in catch')
     finally:
-      - name: Should show error in catch is ${ $ws().error.message }                # => Error in catch
+      - name: Should show error in catch is ${ $r.ws().error.message }                # => Error in catch
 ```  
 
 
@@ -676,7 +679,7 @@ Example:
 
 ## <a id="id"></a>id  
 `It's a property in a tag`  
-ID Reference to element object in the $vars  
+ID Reference to element object in the $v  
 
 Example:  
 
@@ -685,7 +688,7 @@ Example:
     echo: Hello
 
   - js: |
-      this.logger.debug($vars.echo1.content)
+      this.logger.debug($v.echo1.content)
 
 ```  
 
@@ -700,13 +703,13 @@ Example:
   - vars:
       number: 11
 
-  - if: ${$vars.number === 11}
+  - if: ${$v.number === 11}
     echo: Value is 11                   # => Value is 11
 
-  - if: ${$vars.number > 10}
+  - if: ${$v.number > 10}
     echo: Value is greater than 10      # => Value is greater than 10
 
-  - if: ${$vars.number < 10}
+  - if: ${$v.number < 10}
     echo: Value is lessthan than 10     # =>
 
   - echo: Done                          # => Done
@@ -717,8 +720,8 @@ Example:
 `It's a property in a tag`  
 Loop to run items with a condition.
 Variables:
-- `$lv`, `$loopValue`: Get loop value
-- `$lk`, `$loopKey`: Get loop key  
+- `$r.lv`: Get loop value
+- `$r.lk`: Get loop key  
 
 Example:  
 
@@ -726,8 +729,8 @@ Loop in array
 ```yaml
   - vars:
       arrs: [1,2,3,4]
-  - loop: ${$vars.arrs}
-    echo: Index is ${$loopKey}, value is ${$loopValue}    # $loopKey ~ this.loopKey AND $loopValue ~ this.loopValue
+  - loop: ${$v.arrs}
+    echo: Index is ${$r.lk}, value is ${$r.lv}    # $r.lk ~ this.loopKey AND $r.lv ~ this.loopValue
   # =>
   # Index is 0, value is 1
   # Index is 1, value is 2
@@ -742,8 +745,8 @@ Loop in object
         "name": "thanh",
         "sex": "male"
       }
-  - loop: ${$vars.obj}
-    echo: Key is ${$loopKey}, value is ${$loopValue}
+  - loop: ${$v.obj}
+    echo: Key is ${$r.lk}, value is ${$r.lv}
   # =>
   # Key is name, value is thanh
   # Key is sex, value is male
@@ -753,8 +756,8 @@ Dynamic loop in a condition
 ```yaml
   - vars:
       i: 0
-  - loop: ${$vars.i < 3}
-    echo: value is ${$vars.i++}
+  - loop: ${$v.i < 3}
+    echo: value is ${$v.i++}
   # =>
   # value is 0
   # value is 1
@@ -765,7 +768,7 @@ Loop in nested items
 ```yaml
   - vars:
       arrs: [1,2,3]
-  - loop: ${$vars.arrs}
+  - loop: ${$v.arrs}
     name: group ${$loopValue}
     runs:
       - echo: value is ${$loopValue}                                  # => item value is "1" then "2" then "3"
@@ -816,7 +819,7 @@ Example:
 `It's used in js code`  
 - Set/Get value to context variables. Used in tags support `runs` and support parentState
 Variables:
-- `$wps.deref()`, `$ws()`: Reference to context state  
+- `$r.ws()`: Reference to context state  
 
 Example:  
 
@@ -825,8 +828,8 @@ Example:
     event'on:
       name: test-event
     runs:
-      - echo: ${ $ws().eventData }   # => { name: Test event, data: Hello }
-      - echo: ${ $ws().eventOpts }            # => [ params 1, params 2 ]
+      - echo: ${ $r.ws().eventData }   # => { name: Test event, data: Hello }
+      - echo: ${ $r.ws().eventOpts }            # => [ params 1, params 2 ]
 
   - event'emit:
       name: test-event
@@ -837,7 +840,7 @@ Example:
         - params 1
         - params 2
 ```
-Access $ws() incursive
+Access $r.ws() incursive
 ```yaml
   - name: Connect to redis
     ymlr-redis:
@@ -845,18 +848,18 @@ Access $ws() incursive
     runs:
       - name: access redis
         js: |
-          await $ws().redis.client.publish('test-event/ping', 'level 1')
+          await $r.ws().redis.client.publish('test-event/ping', 'level 1')
 
       - name: after redis is connected, start listening to handle an events
         event'on:
           name: test-event
         runs:
-          - echo: ${ $ws().eventData }   # => { name: Test event, data: Hello }
-          - echo: ${ $ws().eventOpts }            # => [ params 1, params 2 ]
+          - echo: ${ $r.ws().eventData }   # => { name: Test event, data: Hello }
+          - echo: ${ $r.ws().eventOpts }            # => [ params 1, params 2 ]
 
           - name: access redis
             js: |
-              await $ws().redis.client.publish('test-event/ping', 'level 2')
+              await $r.ws().redis.client.publish('test-event/ping', 'level 2')
 
   - event'emit:
       name: test-event
@@ -901,12 +904,30 @@ Example:
 ```sh
   cd /app
   yaml /scene/my-root-scene.yaml
+
+  # in /scene/my-root-scene.yaml
+  - scene:
+      path: /scene/childs/child.yaml
+
+  - include: ./partials/part1.yaml
 ```
-- `~~/`: map to run dir `/app/`
+- `~~/`: map to current dir `/app/`
 -  `~/`: map to root scene dir `/scene/`
 - `~./`: map to current scene dir
--  `../`: map to parent directory of the current working file
--  `./`: map to directory of the current working file
+         Example:
+           + in `/scene/my-root-scene.yaml`:  => /scene
+           + in `/scene/childs/child.yaml`:   => /scene/childs
+           + in `./partials/part1.yaml`:      => /scene
+-  `./`: map to directory of the current yaml file
+         Example:
+           + in `/scene/my-root-scene.yaml`:  => /scene
+           + in `/scene/childs/child.yaml`:   => /scene/childs
+           + in `./partials/part1.yaml`:      => /scene/partials
+- `../`: map to parent directory of the current yaml file
+         Example:
+           + in `/scene/my-root-scene.yaml`:  => /
+           + in `/scene/childs/child.yaml`:   => /
+           + in `./partials/part1.yaml`:      => /scene
 -   `/`: absolute path  
 
 
@@ -1006,7 +1027,7 @@ Example:
 - If the first character is uppercase, it's auto assigned to global which is used in the program (all of scenes)
 - If the first character is NOT uppercase, it will be assigned to scene scope which is only used in the scene
 Variables:
-- `$v`, `$vars`: Reference to variables  
+- `$v`, `$v`: Reference to variables  
 
 Example:  
 
@@ -1014,7 +1035,7 @@ A main scene file
 ```yaml
   - echo: Hello world
     vars: helloText             # Save output from echo to global variable "helloText"
-  - echo: ${$vars.helloText}    # => Hello world
+  - echo: ${$v.helloText}    # => Hello world
 
   - vars:
       MainName: global var      # Is used in all of scenes
@@ -1048,12 +1069,12 @@ A main scene file
     vars:
       myResponseData: ${ this.$.response.data }                         # Assign response data to scene variable
       MyResponseData: ${ this.$.response.data }                         # Assign response data to global variable
-      _: ${ $ws().responseDataInContext = this.$.response.data } # Assign response data to context variable
+      _: ${ $r.ws().responseDataInContext = this.$.response.data } # Assign response data to context variable
 
-  - echo: ${$vars.MainName}      # => global var
-  - echo: ${$vars.mainName}      # => local var
-  - echo: ${$vars.name}          # => undefined
-  - echo: ${$vars.Name}          # => global name here
+  - echo: ${$v.MainName}      # => global var
+  - echo: ${$v.mainName}      # => local var
+  - echo: ${$v.name}          # => undefined
+  - echo: ${$v.Name}          # => global name here
 ```
 A scene file `child.scene.yaml` is:
 ```yaml
@@ -1061,10 +1082,10 @@ A scene file `child.scene.yaml` is:
       Name: global name here
       name: scene name here     # Only used in this scene
 
-  - echo: ${$vars.MainName}      # => global var
-  - echo: ${$vars.mainName}      # => undefined
-  - echo: ${$vars.name}          # => scene name here
-  - echo: ${$vars.Name}          # => global name here
+  - echo: ${$v.MainName}      # => global var
+  - echo: ${$v.mainName}      # => undefined
+  - echo: ${$v.name}          # => scene name here
+  - echo: ${$v.Name}          # => global name here
 ```  
 
 
@@ -1113,7 +1134,7 @@ Print a variable
 ```yaml
   - vars:
       name: thanh
-  - echo: ${ $vars.name }
+  - echo: ${ $v.name }
 ```
 
 Print text with custom type. (Follow "chalk")
@@ -1206,8 +1227,8 @@ Example:
     event'on:
       name: test-event
     runs:
-      - echo: ${ $ws().eventData }   # => { name: Test event, data: Hello }
-      - echo: ${ $ws().eventOpts }   # => [ params 1, params 2 ]
+      - echo: ${ $r.ws().eventData }   # => { name: Test event, data: Hello }
+      - echo: ${ $r.ws().eventOpts }   # => [ params 1, params 2 ]
 
   - name: listen to handle multiple events
     event'on:
@@ -1216,9 +1237,9 @@ Example:
         - test-event2
         - test-event3
     runs:
-      - echo: ${ $ws().eventName }   # => test-event1 or test-event2 or test-event3
-      - echo: ${ $ws().eventData }   # => { name: Test event, data: Hello }
-      - echo: ${ $ws().eventOpts }   # => [ params 1, params 2 ]
+      - echo: ${ $r.ws().eventName }   # => test-event1 or test-event2 or test-event3
+      - echo: ${ $r.ws().eventData }   # => { name: Test event, data: Hello }
+      - echo: ${ $r.ws().eventOpts }   # => [ params 1, params 2 ]
 ```
 ```yaml
   - event'emit:
@@ -1250,14 +1271,16 @@ Example:
       autoRemove: true        # Auto remove it when reached the event. Default is false.
       skipError: false        # Ignore error in the running
       debounceData:           # Pass input debounceData to debounce to do async task
-        dataFromParentState: ${ $ws().channelData.name }
+        dataFromParentState: ${ $r.ws().channelData.name }
     runs:
       - name: Do this when it's free for 1s
-        echo: ${ $ws().debounceData.dataFromParentState }
+        echo: ${ $r.ws().debounceData.dataFromParentState }
 
   # touch if debounce is existed
   - fn-debounce:                          # Touch the existed throttle with last agruments
       name: Delay to do something
+      debounceData:
+        overrideData: new debounce data
   # OR
   - fn-debounce: Delay to do something    # Touch the existed throttle with last agruments
 ```  
@@ -1308,6 +1331,7 @@ Example:
 ```yaml
   - fn-debounce'flush:
       name: Delay to do something                 # Debounce name to delete
+      minWait: 2s                                 # Current time must greater than last call time at least 2s then flush, other ignore
   # OR
   - fn-debounce'flush: Delay to do something      # Debounce name to delete
   # OR
@@ -1352,16 +1376,16 @@ Example:
         expiredJobAfter: 6000 # When jobs are pending after 6s, then auto be removed
       autoRemove: true        # Auto remove queue after finshed all of jobs. Default is false
       queueData:              # Pass input data to queue to do async task
-        dataFromParentState: ${ $ws().channelData.name }
+        dataFromParentState: ${ $r.ws().channelData.name }
     runs:
-      - echo: ${ $ws().queueData.key1 } is ${ $ws().queueData.value1 }
-      - echo: ${ $ws().queueData.dataFromParentState }
+      - echo: ${ $r.ws().queueData.key1 } is ${ $r.ws().queueData.value1 }
+      - echo: ${ $r.ws().queueData.dataFromParentState }
 
-      - echo: ${ $ws().queueData }        # Queue data
-      - echo: ${ $ws().queueErrorCount }  # Num of error when retry this job
-      - echo: ${ $ws().queueCreatedAt }   # Time which a queue is created for the first time
-      - echo: ${ $ws().queueCount }       # Count of queue which not done
-      - echo: ${ $ws().queueName }        # Queue name
+      - echo: ${ $r.ws().queueData }        # Queue data
+      - echo: ${ $r.ws().queueErrorCount }  # Num of error when retry this job
+      - echo: ${ $r.ws().queueCreatedAt }   # Time which a queue is created for the first time
+      - echo: ${ $r.ws().queueCount }       # Count of queue which not done
+      - echo: ${ $r.ws().queueName }        # Queue name
 
   - fn-queue:
       name: My Queue 1
@@ -1379,7 +1403,7 @@ File Store
         path: /tmp/db        #  - Optional: Default is "tempdir/queuename"
         password: abc        #  - Optional: Default is no encrypted by password
     runs:
-      - echo: ${ $ws().queueData.key1 } is ${ $ws().queueData.value1 }
+      - echo: ${ $r.ws().queueData.key1 } is ${ $r.ws().queueData.value1 }
 
   - fn-queue:
       name: My Queue 1
@@ -1401,7 +1425,7 @@ External Store
       skipError: false       # Not throw error when a job failed
       store: ${ $v.fileDataStore.$.store }
     runs:
-      - echo: ${ $ws().queueData.key1 } is ${ $ws().queueData.value1 }
+      - echo: ${ $r.ws().queueData.key1 } is ${ $r.ws().queueData.value1 }
 
   - fn-queue:
       name: My Queue 1
@@ -1442,7 +1466,7 @@ Example:
       autoRemove: true            # Auto remove after done
       skipError: false            # Ignore error in the running
       singletonData:              # Pass input data to singleton to do async task
-        dataFromParentState: ${ $ws().channelData.name }
+        dataFromParentState: ${ $r.ws().channelData.name }
     runs:
       - echo: Do this when it's free for 1s
 ```  
@@ -1479,14 +1503,16 @@ Example:
       autoRemove: true    # Auto remove it when reached the event. Default is false
       skipError: false    # Ignore error in the running
       throttleData:       # Pass input debounceData to debounce to do async task
-        dataFromParentState: ${ $ws().channelData.name }
+        dataFromParentState: ${ $r.ws().channelData.name }
     runs:
       - name: Do this ASAP and do again when it's called more than 1 times
-        echo: ${ $ws().throttleData.dataFromParentState }
+        echo: ${ $r.ws().throttleData.dataFromParentState }
 
   # Call if throttle is existed
   - fn-throttle:                         # Touch the existed throttle with last agruments
       name: Delay to do something
+      throttleData:
+        overrideData: new throttle data
   # OR
   - fn-throttle: Delay to do something   # Touch the existed throttle with last agruments
 ```  
@@ -1866,7 +1892,7 @@ Use in global by reference
       // Save data to file
       fileDB.save()
 
-  - echo: ${$vars.fileDB.data}   # => ['item 1', 'item 2']
+  - echo: ${$v.fileDB.data}   # => ['item 1', 'item 2']
 ```  
 
 
@@ -1893,7 +1919,7 @@ Write a yaml file
 ```yaml
   - file'write:
       path: /tmp/data.yaml
-      content: ${$vars.fileData}
+      content: ${$v.fileData}
       format: yaml  # !optional
 ```
 Write a text file
@@ -2153,7 +2179,7 @@ Example:
           secret: 'SERVER_SECRET_TOKEN'
           secretKey: SECRET_HEADER_KEY
           onCheck: |
-            return $ws().headers[this.secretKey] === this.secret
+            return $r.ws().headers[this.secretKey] === this.secret
       // cors: {}                           # enable all cors requests
       cors:                                 # Ref: https://www.npmjs.com/package/cors#configuring-cors
         origin: '*'
@@ -2173,23 +2199,23 @@ Example:
         maxRequestsPerSocket: 0             # The maximum number of requests socket can handle before closing keep alive connection.
         requestTimeout: 0                   # Sets the timeout value in milliseconds for receiving the entire request from the client.
     runs:                                   # Execute when a request comes
-      - echo: ${ $ws().httpRequest.path }     # Get request path
-      - echo: ${ $ws().httpRequest.method }   # Get request method
-      - echo: ${ $ws().httpRequest.headers }  # Get request headers
-      - echo: ${ $ws().httpRequest.query }    # Get request query string
-      - echo: ${ $ws().httpRequest.body }     # Get request body
-      - echo: ${ $ws().httpRequest.response } # Set response data
+      - echo: ${ $r.ws().httpRequest.path }     # Get request path
+      - echo: ${ $r.ws().httpRequest.method }   # Get request method
+      - echo: ${ $r.ws().httpRequest.headers }  # Get request headers
+      - echo: ${ $r.ws().httpRequest.query }    # Get request query string
+      - echo: ${ $r.ws().httpRequest.body }     # Get request body
+      - echo: ${ $r.ws().httpRequest.response } # Set response data
                                             # - status: 200       - http response status
                                             # - statusMessage: OK - http response status message
                                             # - headers: {}       - Set response headers
                                             # - data: {}          - Set response data
-      - echo: ${ $ws().httpRequest.req }      # Ref to req in http.IncomingMessage in nodejs
-      - echo: ${ $ws().httpRequest.res }      # Ref to res in http.ServerResponse in nodejs
-      - js: |                               # Handle response by yourself (When $ws().response is undefined)
-          $ws().httpRequest.res.status = 200
-          $ws().httpRequest.res.statusMessage = 'OK'
-          $ws().httpRequest.res.write('OK')
-          $ws().httpRequest.res.end()
+      - echo: ${ $r.ws().httpRequest.req }      # Ref to req in http.IncomingMessage in nodejs
+      - echo: ${ $r.ws().httpRequest.res }      # Ref to res in http.ServerResponse in nodejs
+      - js: |                               # Handle response by yourself (When $r.ws().response is undefined)
+          $r.ws().httpRequest.res.status = 200
+          $r.ws().httpRequest.res.statusMessage = 'OK'
+          $r.ws().httpRequest.res.write('OK')
+          $r.ws().httpRequest.res.end()
 ```  
 
 
@@ -2404,13 +2430,13 @@ Example:
       vars.newObject = require('lodash').merge({a: 2, b: 2}, {a: 1})
       require('myapp')
 
-  - echo: ${$vars.newObject}
+  - echo: ${$v.newObject}
 ```
 
 Install from github
 ```yaml
   - name: Install from github
-    if: ${$vars.useExternalPackage}
+    if: ${$v.useExternalPackage}
     npm'install:
       - myapp: git+ssh:git@github.com:...
       - ymlr...
@@ -2490,11 +2516,12 @@ Example:
         NODE_ENV: production
         # Or
         - NODE_ENV=production
+        - SERVER_NAME=                  # It's should be override by process.env
       vars:                             # They will only overrides vars in the parents to this scene
                                         # - Global variables is always passed into this scene
         foo: scene bar                  # First is lowercase is vars which is used in scenes
         Foo: Global bar                 # First is uppercase is global vars which is used in the program
-        localVars: ${ $vars.parentVar } # This will get value of "$vars.parentVar" in the parent then pass it into "$vars.localVars" which is used in this scene
+        localVars: ${ $v.parentVar } # This will get value of "$v.parentVar" in the parent then pass it into "$v.localVars" which is used in this scene
       envFiles:                         # Load env variable from files (string | string[])
         - .env
         - .env.dev
@@ -2517,9 +2544,9 @@ Scene `sum.yaml`
     y: 0
   runs:
     - vars:
-        result: ${ $vars.x + $vars.y }
+        result: ${ $v.x + $v.y }
 
-    - scene'returns: ${ $vars.result }
+    - scene'returns: ${ $v.result }
 ```
 Main scene `index.yaml`
 ```yaml
@@ -2531,7 +2558,7 @@ Main scene `index.yaml`
         y: 20
     vars: sumOfXY
 
-  - echo: ${ $vars.sumOfXY }    # => 30
+  - echo: ${ $v.sumOfXY }    # => 30
 ```  
 
 
@@ -2553,7 +2580,7 @@ Example:
                                         # - Global variables is always passed into this scene
         foo: scene bar                  # First is lowercase is vars which is used in scenes
         Foo: Global bar                 # First is uppercase is global vars which is used in the program
-        localVars: ${ $vars.parentVar } # This will get value of "$vars.parentVar" in the parent then pass it into "$vars.localVars" which is used in this scene
+        localVars: ${ $v.parentVar } # This will get value of "$v.parentVar" in the parent then pass it into "$v.localVars" which is used in this scene
 ```
 
 Send data via global event between threads and each others. (Includes main thread)
@@ -2586,8 +2613,8 @@ Send data via global event between threads and each others. (Includes main threa
       ~event'on:
         name: ${ $c.FROM_GLOBAL_EVENT }
       runs:
-        - name: Received data from thread ID ${ $ws().eventOpt.fromID }
-          echo: ${ $ws().eventData }
+        - name: Received data from thread ID ${ $r.ws().eventOpt.fromID }
+          echo: ${ $r.ws().eventData }
 
     - name: Emit data to childs threads
       ~event'emit:
@@ -2604,14 +2631,14 @@ Send data via global event between threads and each others. (Includes main threa
     - event'on:
         name: ${ $c.FROM_GLOBAL_EVENT }
       runs:
-        - name: Thread ${ $vars.name } is received data from thread ID ${ $ws().eventOpt.fromID }
-          echo: ${ $ws().eventData }
+        - name: Thread ${ $v.name } is received data from thread ID ${ $r.ws().eventOpt.fromID }
+          echo: ${ $r.ws().eventData }
 
-        - name: Thead ${ $vars.name } sent data to global event
+        - name: Thead ${ $v.name } sent data to global event
           event'emit:
             name: ${ $c.TO_GLOBAL_EVENT }
             data:
-              name: this is data from thread ${ $vars.name }
+              name: this is data from thread ${ $v.name }
             # opts:
             #  toIDs: ['thread1']             # Specific the thread ID to send. Default it send to all
         - sleep: 2s
@@ -2864,33 +2891,33 @@ file `test.done.stack.yaml`
 
 
 
-## <a id="$utils.aes"></a>$utils.aes  
+## <a id="$u.aes"></a>$u.aes  
 `Utility function`  
 AES encrypt/decrypt a string  
 
 Example:  
 
 ```yaml
-  - echo: ${ $utils.aes.encrypt('hello world') }
+  - echo: ${ $u.aes.encrypt('hello world') }
 
-  - echo: ${ $utils.aes.decrypt('$ENCRYPTED_STRING') }
+  - echo: ${ $u.aes.decrypt('$ENCRYPTED_STRING') }
 ```  
 
 
-## <a id="$utils.base64"></a>$utils.base64  
+## <a id="$u.base64"></a>$u.base64  
 `Utility function`  
 Base64 encrypt/decrypt a string  
 
 Example:  
 
 ```yaml
-  - echo: ${ $utils.base64.encode('hello world') }
+  - echo: ${ $u.base64.encode('hello world') }
 
-  - echo: ${ $utils.base64.decrypt('$ENCODED_STRING') }
+  - echo: ${ $u.base64.decrypt('$ENCODED_STRING') }
 ```  
 
 
-## <a id="$utils.debounceManager"></a>$utils.debounceManager  
+## <a id="$u.debounceManager"></a>$u.debounceManager  
 `Utility function`  
 Return using map debounce function via fn-debounce  
 
@@ -2903,36 +2930,36 @@ Example:
   runs:
     - echo: Hello
 - js: |
-    const count = $utils.debounceManager.size()
-    const hasDebounce = $utils.debounceManager.has('testDebounce')
-    $utils.debounceManager.get('testDebounce').flush()  
+    const count = $u.debounceManager.size()
+    const hasDebounce = $u.debounceManager.has('testDebounce')
+    $u.debounceManager.get('testDebounce').flush()  
 
 
-## <a id="$utils.format"></a>$utils.format  
+## <a id="$u.format"></a>$u.format  
 `Utility function`  
 Formater  
 
 Example:  
 
 ```yaml
-- echo: ${ $utils.format.fileName('a@(*&#à.jpg', ' ') }                             # => a a.jpg
+- echo: ${ $u.format.fileName('a@(*&#à.jpg', ' ') }                             # => a a.jpg
 
-- echo: ${ $utils.format.number(1000000) }                                          # => 1,000,000
+- echo: ${ $u.format.number(1000000) }                                          # => 1,000,000
 
-- echo: ${ $utils.format.number(1000000, {locale:'vi-VN'}) }                        # => 1.000.000
+- echo: ${ $u.format.number(1000000, {locale:'vi-VN'}) }                        # => 1.000.000
 
-- echo: ${ $utils.format.fixLengthNumber(1, 2) }                                    # => 001
-- echo: ${ $utils.format.fixLengthNumber(10, 2) }                                   # => 010
+- echo: ${ $u.format.fixLengthNumber(1, 2) }                                    # => 001
+- echo: ${ $u.format.fixLengthNumber(10, 2) }                                   # => 010
 
-- echo: ${ $utils.format.textToMs('1d 1h 1m 1s 100') }                        # => 90061100
+- echo: ${ $u.format.textToMs('1d 1h 1m 1s 100') }                        # => 90061100
 
-- echo: ${ $utils.format.date(new Date(), 'DD/MM/YYYY hh:mm:ss.ms') }     # => 01/12/2023 23:59:59.0
+- echo: ${ $u.format.date(new Date(), 'DD/MM/YYYY hh:mm:ss.ms') }     # => 01/12/2023 23:59:59.0
 
-- echo: ${ $utils.format.yaml({name: 'yaml title'})}                                # => name: yaml title
+- echo: ${ $u.format.yaml({name: 'yaml title'})}                                # => name: yaml title
 ```  
 
 
-## <a id="$utils.globalEvent"></a>$utils.globalEvent  
+## <a id="$u.globalEvent"></a>$u.globalEvent  
 `Utility function`  
 Reference global event in application  
 
@@ -2949,18 +2976,18 @@ Example:
 ```  
 
 
-## <a id="$utils.md5"></a>$utils.md5  
+## <a id="$u.md5"></a>$u.md5  
 `Utility function`  
 Encrypt a string to md5  
 
 Example:  
 
 ```yaml
-  - echo: ${ $utils.md5.encrypt('hello world') }
+  - echo: ${ $u.md5.encrypt('hello world') }
 ```  
 
 
-## <a id="$utils.parse"></a>$utils.parse  
+## <a id="$u.parse"></a>$u.parse  
 `Utility function`  
 Parser  
 
@@ -2968,13 +2995,13 @@ Example:
 
 ```yaml
 - name: parse string to yaml content text
-  echo: ${ $utils.parse.yaml('title: "yaml title"') }       # => { "title": "yaml title" }
+  echo: ${ $u.parse.yaml('title: "yaml title"') }       # => { "title": "yaml title" }
 
 - name: parse string to Date object
-  echo: ${ $utils.parse.date('2024/11/06 23:11:00.000', 'YYYY/MM/DD hh:mm:ss.ms') }  
+  echo: ${ $u.parse.date('2024/11/06 23:11:00.000', 'YYYY/MM/DD hh:mm:ss.ms') }  
 
 
-## <a id="$utils.sleep"></a>$utils.sleep  
+## <a id="$u.sleep"></a>$u.sleep  
 `Utility function`  
 Sleep before do the next  
 
@@ -2983,11 +3010,11 @@ Example:
 ```yaml
 - js: |
     this.logger.info('Sleep 5s')
-    await $utils.sleep('5s')
+    await $u.sleep('5s')
     this.logger.info('Do it')  
 
 
-## <a id="$utils.styles"></a>$utils.styles  
+## <a id="$u.styles"></a>$u.styles  
 `Utility function`  
 Return [chalk](https://www.npmjs.com/package/chalk) which decorate text style (color, italic, bold, bgColor....)  
 
@@ -2995,11 +3022,11 @@ Example:
 
 ```yaml
 - js: |
-    this.logger.debug($utils.styles.red('Red text'))
-    this.logger.debug($utils.styles.blue.italic('Blue and italic text'))  
+    this.logger.debug($u.styles.red('Red text'))
+    this.logger.debug($u.styles.blue.italic('Blue and italic text'))  
 
 
-## <a id="$utils.throttleManager"></a>$utils.throttleManager  
+## <a id="$u.throttleManager"></a>$u.throttleManager  
 `Utility function`  
 Return using map throttle function via fn-throttle  
 
@@ -3012,21 +3039,21 @@ Example:
   runs:
     - echo: Hello
 - js: |
-    const count = $utils.throttleManager.size()
-    const hasThrottle = $utils.throttleManager.has('testThrottle')
-    $utils.throttleManager.get('testThrottle').flush()  
+    const count = $u.throttleManager.size()
+    const hasThrottle = $u.throttleManager.has('testThrottle')
+    $u.throttleManager.get('testThrottle').flush()  
 
 
-## <a id="$utils.url"></a>$utils.url  
+## <a id="$u.url"></a>$u.url  
 `Utility function`  
 URL encode/decode a string  
 
 Example:  
 
 ```yaml
-  - echo: ${ $utils.url.encode('hello world') }
+  - echo: ${ $u.url.encode('hello world') }
 
-  - echo: ${ $utils.url.decode('$ENCODED_STRING') }
+  - echo: ${ $u.url.decode('$ENCODED_STRING') }
 ```  
 
 <br/>

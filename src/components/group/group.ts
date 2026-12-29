@@ -500,8 +500,12 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
   private preHandlerProps(
     props: GroupItemProps
   ): { isTemplate?: boolean, tagName?: string, elemProps?: any, baseProps?: ElementBaseProps } {
+    const propCurDir = (props as any)._curDir
+    const propErrorStack = (props as any).errorStack
     let { '<-': inheritKeys, '->': exposeKey, skip, only, ...eProps } = props
     eProps = cloneDeep(eProps)
+    if (propCurDir && !eProps._curDir) eProps._curDir = propCurDir
+    if (propErrorStack && !eProps.errorStack) eProps.errorStack = propErrorStack
 
     let tagName = this.rootScene.getTagName(eProps)
     const isTemplate = !!eProps.template
@@ -920,24 +924,24 @@ export class Group<GP extends GroupProps, GIP extends GroupItemProps> implements
   }
 
   private async preHandleFilesInclude(runs: GroupItemProps[]) {
-    const includes: Array<{ idx: number, include: any }> = []
+    const includes: Array<{ idx: number, include: any, _curDir?: string }> = []
 
     for (let i = 0; i < runs.length; i++) {
       const include = (runs[i] as any).include
 
       if (include) {
-        includes.push({ idx: i, include })
+        includes.push({ idx: i, include, _curDir: (runs[i] as any)._curDir })
       }
     }
 
     if (!includes.length) return
 
     const allRuns: IncludeResult[] = await Promise.all(
-      includes.map(async ({ idx, include }) => {
+      includes.map(async ({ idx, include, _curDir }) => {
         const { result = [] } = await this.createAndExecuteElement(
           undefined,
           'include',
-          { _curDir: this.proxy._curDir },
+          { _curDir: _curDir || this.proxy.curDir },
           include
         ) || {}
 

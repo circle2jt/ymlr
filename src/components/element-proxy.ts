@@ -805,12 +805,30 @@ export class ElementProxy<T extends Element> {
     ```sh
       cd /app
       yaml /scene/my-root-scene.yaml
+
+      # in /scene/my-root-scene.yaml
+      - scene:
+          path: /scene/childs/child.yaml
+
+      - include: ./partials/part1.yaml
     ```
-    - `~~/`: map to run dir `/app/`
+    - `~~/`: map to current dir `/app/`
     -  `~/`: map to root scene dir `/scene/`
     - `~./`: map to current scene dir
-    -  `../`: map to parent directory of the current working file
-    -  `./`: map to directory of the current working file
+             Example:
+               + in `/scene/my-root-scene.yaml`:  => /scene
+               + in `/scene/childs/child.yaml`:   => /scene/childs
+               + in `./partials/part1.yaml`:      => /scene
+    -  `./`: map to directory of the current yaml file
+             Example:
+               + in `/scene/my-root-scene.yaml`:  => /scene
+               + in `/scene/childs/child.yaml`:   => /scene/childs
+               + in `./partials/part1.yaml`:      => /scene/partials
+    - `../`: map to parent directory of the current yaml file
+             Example:
+               + in `/scene/my-root-scene.yaml`:  => /
+               + in `/scene/childs/child.yaml`:   => /
+               + in `./partials/part1.yaml`:      => /scene
     -   `/`: absolute path
   */
   getPath(p: string) {
