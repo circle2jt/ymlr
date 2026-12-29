@@ -2796,10 +2796,10 @@ Quick test
 ```yaml
   - test:
       title: Number must be greater than 10
-      check: ${$v.age > 10}
+      check: ${$vars.age > 10}
       stopWhenFailed: true
 
-  - test: ${$v.age < 10}
+  - test: ${$vars.age < 10}
 ```
 
 Test with nodejs script

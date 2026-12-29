@@ -2,10 +2,29 @@
 
 ## History
 
+- [2.0.1.md](#1798536639832)  -  _12/29/2026, 4:30:39 PM_
 - [2.0.0.md](#1779518427894)  -  _5/23/2026, 1:40:27 PM_
 
 ## Details
 
+<a id="1798536639832"></a>
+### 2.0.1
+
+* build: support latest version (b17da43)
+* fix(elementProxy): support getPath by multiple symbol (ec793c9)
+* refactor: use agy to add testcase (4696e6a)
+* refactor: use agy to optimize code (44ce2c8)
+* refactor: use ai agent to refactor code (544ecd5)
+* build: update build script (baf609c)
+* fix: eval variable (557bd64)
+* feat(http-server): support response buffer (file content...) (a6b65bd)
+* build: update build and dev tools (5db07fb)
+* feat(UtilityFunctionManager): Add uuid getter to return uuid string (5288ff1)
+* fix(fn-queue,fn-singleton,fn-throttle,fn-debounce): Add env config to skip error when execute error. Default not skip error (ce7d4ae)
+* fix(scene): allow reuse multiple placeholder template (7d2b901)
+* feat: add 'cached' property, which is same placeholder but it keep eval once time. Best for retry after failed case (3d5ef8b)
+* feat(sh): allow add args into sh (cf7659c)
+  
 <a id="1779518427894"></a>
 ### 2.0.0
 
