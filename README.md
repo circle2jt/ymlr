@@ -103,7 +103,7 @@ runs:
       url: http://localhost:3000/posts
     vars: postData
 
-  - echo: ${ $vars.postData }
+  - echo: ${ $v.postData }
 ```
 
 2. Run
@@ -122,7 +122,7 @@ After install the extension, please open a scenario file then press `shift+alt+r
   ```json
   {
     "highlight.regexes": {
-        "(\\$v\\.)|(\\$vars\\.)": {
+        "(\\$v\\.)|(\\$v\\.)": {
             "regexFlags": "gm",
             "filterLanguageRegex": "yaml",
             "filterFileRegex": ".*\\.yaml",
@@ -2796,10 +2796,10 @@ Quick test
 ```yaml
   - test:
       title: Number must be greater than 10
-      check: ${$vars.age > 10}
+      check: ${$v.age > 10}
       stopWhenFailed: true
 
-  - test: ${$vars.age < 10}
+  - test: ${$v.age < 10}
 ```
 
 Test with nodejs script

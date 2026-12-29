@@ -21,7 +21,7 @@
     "editor.colorDecorators": true
   },
   "highlight.regexes": {
-    "(\\$v[\\.\\[ ])|(\\$vars[\\.\\[ ])": {
+    "(\\$v[\\.\\[ ])|(\\$v[\\.\\[ ])": {
       "regexFlags": "gm",
       "filterLanguageRegex": "yaml",
       "filterFileRegex": ".*\\.yaml",

@@ -7,8 +7,8 @@ runs:
       name: Create a new tag
       path: ../shares/github.tag.yaml
       vars:
-        token: ${ $vars.githubToken }
-        lastCommitSHA: ${ $vars.lastCommitSHA }
+        token: ${ $v.githubToken }
+        lastCommitSHA: ${ $v.lastCommitSHA }
         owner: circle2jt
         repo: ymlr
         tag: "%s"

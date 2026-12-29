@@ -103,7 +103,7 @@ runs:
       url: http://localhost:3000/posts
     vars: postData
 
-  - echo: ${ $vars.postData }
+  - echo: ${ $v.postData }
 ```
 
 2. Run
@@ -122,7 +122,7 @@ After install the extension, please open a scenario file then press `shift+alt+r
   ```json
   {
     "highlight.regexes": {
-        "(\\$v\\.)|(\\$vars\\.)": {
+        "(\\$v\\.)|(\\$v\\.)": {
             "regexFlags": "gm",
             "filterLanguageRegex": "yaml",
             "filterFileRegex": ".*\\.yaml",

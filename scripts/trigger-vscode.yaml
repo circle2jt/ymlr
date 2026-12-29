@@ -6,8 +6,8 @@ runs:
       url: https://api.github.com/repos/circle2jt/ymlr-vscode/dispatches
       headers:
         Accept: application/vnd.github.everest-preview+json
-        Authorization: token ${ $vars.token }
+        Authorization: token ${ $v.token }
       body:
         event_type: new_ymlr
         client_payload:
-          version: ${ $vars.version }
+          version: ${ $v.version }

@@ -11,14 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ vars.ENV_STAGE }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           registry-url: ${{ vars.NPM_REGISTRY }}
-          node-version: current
+          node-version: 26
           cache: yarn
-      - run: yarn install --frozen-lockfile
+      - run: yarn install --frozen-lockfile --ignore-engines
       - name: Publish with prod config
         run: |
           yarn ci:build
@@ -38,9 +38,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ vars.ENV_STAGE }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: current
           cache: yarn
@@ -57,10 +57,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ vars.ENV_STAGE }}
     env:
-      IMAGE_NAME: ${{ GITHUB.repository }}
+      IMAGE_NAME: ${{ github.repository }}
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v1
@@ -82,7 +82,7 @@ jobs:
           images: ${{ vars.REGISTRY }}/${{ env.IMAGE_NAME }}
 
       - name: Publish to docker hub - node
-        uses: docker/build-push-action@v3
+        uses: docker/build-push-action@v4
         with:
           context: .
           file: Dockerfile
@@ -95,7 +95,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Publish to docker hub - alpine
-        uses: docker/build-push-action@v3
+        uses: docker/build-push-action@v4
         with:
           context: .
           file: Dockerfile.alpine
@@ -109,7 +109,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Publish to docker hub - bun
-        uses: docker/build-push-action@v3
+        uses: docker/build-push-action@v4
         with:
           context: .
           file: Dockerfile.bun
@@ -129,9 +129,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ vars.ENV_STAGE }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           registry-url: ${{ vars.NPM_REGISTRY }}
           node-version: current

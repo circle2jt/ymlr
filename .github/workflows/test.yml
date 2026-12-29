@@ -16,14 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ vars.ENV_STAGE }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: current
+          node-version: 26
           cache: yarn
-      - run: yarn install --frozen-lockfile
-      # - run: yarn ci:test
+      - run: yarn install --frozen-lockfile --ignore-engines
+      - run: yarn ci:test
 
       - name: Create a new tag
         run: yarn ci:tag

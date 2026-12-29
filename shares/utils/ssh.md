@@ -6,7 +6,7 @@ Execute ssh command on a remote host
       vars:
         key: ~/.ssh/id_rsa
         address: root@192.168.11.112
-        result: ${ $vars.sceneResult }
+        result: ${ $v.sceneResult }
         script: |
           # Print hello world to console
           echo "Hello world"
@@ -14,5 +14,5 @@ Execute ssh command on a remote host
           echo "Done"
     vars: sshLog
 
-  - echo: ${ $vars.sshLog }
+  - echo: ${ $v.sshLog }
 ```
